@@ -10,13 +10,15 @@
     "dmg": "./build-dmg.sh",
     "check": "node tools/check.js",
     "test": "node tools/check.js && node --test test/*.test.js",
-    "test:app": "bash tools/app-test.sh"
+    "test:app": "node tools/app-test.js",
+    "package:win": "electron-builder --win nsis --x64 --publish never"
   },
   "author": "Weslee Trout",
   "license": "SEE LICENSE IN LICENSE.md",
   "devDependencies": {
     "@electron/packager": "^20.3.0",
-    "electron": "^45.8.2"
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
   },
   "dependencies": {
     "pdfjs-dist": "^3.11.174",
@@ -27,5 +29,42 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/wantedlinger/faithscreens.git"
+  },
+  "build": {
+    "appId": "app.wtdc.faithscreens",
+    "productName": "FaithScreens",
+    "directories": {
+      "output": "dist/win"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "wtimport.js",
+      "package.json",
+      "LICENSE.md",
+      "NOTICE",
+      "src/**/*",
+      "assets/**/*",
+      "data/**/*",
+      "sample-songs/**/*",
+      "!data/**/*[eE][sS][vV]*",
+      "!assets/ESV Bible.pdf",
+      "!assets/icon.icns",
+      "!**/*.map",
+      "!node_modules/pdfjs-dist/{legacy,web,types,image_decoders,lib}/**",
+      "!node_modules/pdfjs-dist/build/pdf.{min,sandbox}*",
+      "!node_modules/pdfjs-dist/build/pdf.worker.{min,entry}*"
+    ],
+    "npmRebuild": false,
+    "win": {
+      "icon": "assets/icon-source.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": false,
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "FaithScreens-Setup-${version}.${ext}"
+    }
   }
 }

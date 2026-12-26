@@ -55,6 +55,9 @@ contextBridge.exposeInMainWorld('api', {
   wtImport: (opts) => ipcRenderer.invoke('wt:import', opts),
   onWtProgress: (cb) => ipcRenderer.on('wt:progress', (e, msg) => cb(msg)),
 
+  platform: process.platform,
+  systemDialog: (text, ask) => ipcRenderer.sendSync('dialog:sync', { text, ask }),
+
   // Backups, notices and crash recovery
   listBackups: () => ipcRenderer.invoke('backup:list'),
   backupNow: () => ipcRenderer.invoke('backup:now'),

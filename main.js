@@ -2,7 +2,7 @@
 // Manages the control window, the projector output window, the song library,
 // media files, settings, and the bundled offline Bible data.
 
-const { app, BrowserWindow, ipcMain, dialog, screen, protocol, shell, net, powerSaveBlocker } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, screen, protocol, shell, net, powerSaveBlocker, Menu } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { execFile } = require('child_process');
@@ -575,8 +575,20 @@ function notifyControl(channel, payload) {
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'wtmedia', privileges: { stream: true } }]);
 
+// On Windows, the browser's own alert() and confirm() leave text boxes unable
+// to take typing until the window is clicked away from, so use system ones.
+ipcMain.on('dialog:sync', (e, { text, ask }) => {
+  const [message, ...rest] = String(text).split('\n\n');
+  e.returnValue = dialog.showMessageBoxSync(controlWin, {
+    type: ask ? 'question' : 'info', title: 'FaithScreens', message, detail: rest.join('\n\n'),
+    buttons: ask ? ['OK', 'Cancel'] : ['OK'], defaultId: 0, cancelId: ask ? 1 : 0, noLink: true
+  }) === 0;
+});
+
 app.whenReady().then(() => {
   if (!isFirstCopy) return;
+  // Windows would show Electron's developer menu, with a Reload shortcut.
+  if (process.platform === 'win32') Menu.setApplicationMenu(null);
   // Serve imported media files to the renderers via wtmedia://<file> or
   // wtmedia://<slides-folder>/<page>. Resolved paths must stay inside the
   // media directory.
@@ -1180,7 +1192,7 @@ ipcMain.handle('wt:scan', async (e, opts) => {
   if (opts && opts.pick) {
     const res = await dialog.showOpenDialog(controlWin, {
       title: 'Choose the WorshipTools Presenter folder',
-      message: 'Pick the folder named "Presenter" (from Library/Application Support on the Mac that runs WorshipTools Presenter).',
+      message: 'Pick the folder named "Presenter" (from Library/Application Support on a Mac, or AppData/Roaming on Windows, where WorshipTools Presenter runs).',
       properties: ['openDirectory']
     });
     if (res.canceled || !res.filePaths.length) return { canceled: true };
@@ -1189,7 +1201,7 @@ ipcMain.handle('wt:scan', async (e, opts) => {
   // Test runs point at a copied Presenter folder, never the real one.
   if (!dir) dir = (SCREENSHOT_MODE && process.env.WT_TEST_WT_IMPORT) || wtImport.defaultPresenterDir();
   if (!wtImport.looksLikePresenterDir(dir)) {
-    return { notFound: true, dir, error: 'WorshipTools Presenter data was not found on this Mac. Open WorshipTools Presenter here once (signed in) so it downloads your account, or choose a copied Presenter folder.' };
+    return { notFound: true, dir, error: 'WorshipTools Presenter data was not found on this computer. Open WorshipTools Presenter here once (signed in) so it downloads your account, or choose a copied Presenter folder.' };
   }
   try {
     const res = await wtImport.readPresenterStore(dir);
@@ -1261,11 +1273,11 @@ ipcMain.handle('slides:pick', async () => {
   return res.filePaths[0];
 });
 
-// ---------- Convert PPTX / Keynote to PDF using whatever this Mac has ----------
+// ---------- Convert PPTX / Keynote to PDF using whatever is installed ----------
 
-function runCmd(cmd, args) {
+function runCmd(cmd, args, env) {
   return new Promise((resolve, reject) => {
-    execFile(cmd, args, { timeout: 180000 }, (err, stdout, stderr) => {
+    execFile(cmd, args, { timeout: 180000, windowsHide: true, env: { ...process.env, ...env } }, (err, stdout, stderr) => {
       if (err) reject(new Error(String(stderr || err.message).trim().slice(0, 300)));
       else resolve(stdout);
     });
@@ -1273,6 +1285,10 @@ function runCmd(cmd, args) {
 }
 
 function findSoffice() {
+  if (process.platform === 'win32') {
+    return [process.env.ProgramFiles, process.env['ProgramFiles(x86)']].filter(Boolean)
+      .map(d => path.join(d, 'LibreOffice', 'program', 'soffice.exe')).find(p => fs.existsSync(p));
+  }
   return [
     '/Applications/LibreOffice.app/Contents/MacOS/soffice',
     '/opt/homebrew/bin/soffice',
@@ -1328,10 +1344,35 @@ async function convertToPdf(fp) {
     } catch (e) { errors.push('PowerPoint: ' + e.message); }
   }
 
+  // 4. PowerPoint on Windows, without showing its window. The paths travel as
+  // environment variables so nothing in a file name can run as a command.
+  if (process.platform === 'win32' && ['.pptx', '.ppt'].includes(ext)) {
+    try {
+      await runCmd('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+        "$ErrorActionPreference = 'Stop'\n" +
+        '$app = New-Object -ComObject PowerPoint.Application\n' +
+        'try {\n' +
+        '  $deck = $app.Presentations.Open($env:FS_DECK, -1, 0, 0)\n' +
+        '  $deck.SaveAs($env:FS_PDF, 32)\n' +
+        '  $deck.Close()\n' +
+        '} finally { if ($app.Presentations.Count -eq 0) { $app.Quit() } }'
+      ], { FS_DECK: fp, FS_PDF: outPdf });
+      if (fs.existsSync(outPdf)) return { pdf: outPdf };
+      errors.push('PowerPoint produced no PDF');
+    } catch (e) {
+      // 80040154 = PowerPoint is not installed; that is not an error to show.
+      if (!/80040154/.test(e.message)) errors.push('PowerPoint: ' + e.message);
+    }
+  }
+
+  if (process.platform === 'win32' && ext === '.key') {
+    return { error: 'Keynote files can only be opened on a Mac. Export the deck as PDF in Keynote and import that.' };
+  }
+
   return {
     error: errors.length
       ? 'Could not convert this file (' + errors.join('; ') + '). As a fallback, export it as PDF and import that.'
-      : 'No converter found on this Mac. Install Keynote, PowerPoint, or LibreOffice - or export the deck as PDF and import that.'
+      : 'No converter found on this computer. Install ' + (process.platform === 'win32' ? '' : 'Keynote, ') + 'PowerPoint or LibreOffice, or export the deck as PDF and import that.'
   };
 }
 
