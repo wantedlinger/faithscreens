@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('api', {
   getLibrary: () => ipcRenderer.invoke('library:get'),
   saveSong: (song) => ipcRenderer.invoke('library:saveSong', song),
   deleteSong: (id) => ipcRenderer.invoke('library:deleteSong', id),
+  songsFile: () => ipcRenderer.invoke('library:songsFile'),
   importSongs: () => ipcRenderer.invoke('library:importDialog'),
 
   // Media

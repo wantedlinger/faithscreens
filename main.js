@@ -13,6 +13,7 @@ const { planDisplayChange } = require('./src/main/displays');
 const { newKey, authorize } = require('./src/main/remote-auth');
 const { serveMedia } = require('./src/main/media-protocol');
 const serviceFile = require('./src/main/service-file');
+const serviceFormat = require('./src/shared/service-format');
 
 let controlWin = null;
 let outputWin = null;
@@ -692,6 +693,21 @@ ipcMain.handle('library:importDialog', async () => {
   lib.songs.sort((a, b) => a.title.localeCompare(b.title));
   saveLibrary(lib);
   return { imported, failed };
+});
+
+// All song words in one file, for people planning in the browser.
+ipcMain.handle('library:songsFile', async () => {
+  const lib = getLibrary();
+  const res = await dialog.showSaveDialog(controlWin, {
+    title: 'Save your songs for the browser planner',
+    defaultPath: path.join(app.getPath('documents'), 'Our songs.faithsongs'),
+    filters: [{ name: 'FaithScreens songs', extensions: ['faithsongs'] }]
+  });
+  if (res.canceled || !res.filePath) return { canceled: true };
+  try {
+    fs.writeFileSync(res.filePath, JSON.stringify(serviceFormat.buildSongsFile(lib)));
+    return { ok: true, message: 'Saved ' + lib.songs.length + ' songs to ' + path.basename(res.filePath) + '. Send it only to people in your church, as your song licence allows.' };
+  } catch (err) { return { error: err.message }; }
 });
 
 // ---------- IPC: media ----------

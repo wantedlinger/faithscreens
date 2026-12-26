@@ -17,6 +17,7 @@ npx electron-packager . "$APP_NAME" --platform=darwin --arch=universal --out=dis
   --ignore='^/FaithScreens\.command' \
   --ignore='^/tools' \
   --ignore='^/test' \
+  --ignore='^/web' \
   --ignore='^/\.git' \
   --ignore='^/assets/ESV Bible\.pdf' \
   --ignore='\.map$' \

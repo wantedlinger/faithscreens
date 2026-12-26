@@ -1,0 +1,15 @@
+/* Hides what only the Sunday computer does. */
+.live-controls, [data-sub="outputs"], [data-sub="import"], [data-sub="backups"], #esv-key-row, #loop-row, #output-status,
+#preview-panel > h3:not(:first-child), #preview-panel > .msg-targets, #preview-panel > input, #preview-panel > .power-row,
+#preview-panel > .panel-actions, #msg-actions, #preview-panel .keys > div:nth-child(2) { display: none !important; }
+#planner-note { color: #5a5a5a; font-size: 12px; margin-left: 16px; }
+.planner-stop { max-width: 520px; margin: 20vh auto; padding: 0 20px; font-size: 16px; }
+@media (max-width: 1000px) {
+  html, body { height: auto; overflow: auto; }
+  #layout { grid-template-columns: 1fr; height: auto; }
+  #sidebar { border-right: none; }
+  #preview-panel { border-left: none; order: 1; }
+  #layout > :not(#sidebar):not(#preview-panel) { order: 2; }
+  #preview-panel .keys { display: none; }
+  .svc-item .si-tools { display: flex; }
+}
