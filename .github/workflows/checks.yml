@@ -31,7 +31,17 @@ jobs:
           node-version: 22
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npx install-electron
-      - run: npm run test:app
+      - run: npm run test:app -- test-results
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: mac-test-results
+          path: |
+            test-results/**/*.png
+            test-results/**/*.json
+            test-results/**/*.txt
+            test-results/*.log
+          retention-days: 7
   windows:
     name: Windows installer
     runs-on: windows-latest

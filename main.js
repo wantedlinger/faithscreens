@@ -1522,7 +1522,7 @@ async function runSafetyTest() {
   const until = async (fn, ms) => { const end = Date.now() + ms; while (Date.now() < end) { try { if (await fn()) return true; } catch {} await wait(100); } return false; };
   const r = {};
   try {
-    await until(() => js(controlWin, `document.querySelectorAll('.song-item').length > 0`), 15000);
+    r.appStarted = await until(() => js(controlWin, `window.appReady === true`), 20000);
     outputWin = new BrowserWindow({ width: 1280, height: 720, show: false,
       webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false } });
     trackOutput('main', outputWin, null);
@@ -1534,16 +1534,21 @@ async function runSafetyTest() {
       svcNew(); svcAddItem({ type: 'song', songId: library.songs[1].id, title: library.songs[1].title });
       await openServiceItem(currentService().items[0]); goLive(1); })()`);
     const onScreen = () => js(outputWin, `document.getElementById('text-layer').classList.contains('hidden') ? '' : document.getElementById('slide-text').innerText`);
-    await until(onScreen, 5000);
+    // Settled: the same text twice in a row, past the fade.
+    const settled = async () => { const a = await onScreen(); await wait(300); return !!a && a === await onScreen(); };
+    r.slideReachedScreen = await until(settled, 15000);
     const before = await onScreen();
 
     // Operator window crashes: the audience must not notice.
     controlWin.webContents.forcefullyCrashRenderer();
     await wait(300);
-    r.audienceKeptDuringCrash = !!before && (await onScreen()) === before;
-    await until(() => js(controlWin, `document.querySelectorAll('.notice').length > 0`), 15000);
+    const during = await onScreen();
+    r.audienceKeptDuringCrash = !!before && during === before;
+    await until(() => js(controlWin, `window.appReady === true && document.querySelectorAll('.notice').length > 0`), 20000);
     await wait(500);
-    r.audienceKeptAfterReload = (await onScreen()) === before;
+    const after = await onScreen();
+    r.audienceKeptAfterReload = after === before;
+    r.audienceText = { before, during, after };
     r.operatorBackOnSlide = await js(controlWin, `liveIndex === 1 && mode === 'slide' && !!selectedServiceItemId`);
     await js(controlWin, `nextSlide()`);
     await wait(700);

@@ -2132,4 +2132,5 @@ function initBackups() {
 
   $('ed-cancel').addEventListener('click', closeEditor);
   $('ed-save').addEventListener('click', saveEditor);
+  window.appReady = true; // the app tests wait for this
 })();
