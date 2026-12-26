@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' wtmedia: data:; media-src 'self' wtmedia:;">
+  <title>FaithScreens Stream (Lower Thirds)</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
+    #stage { position: absolute; inset: 0; }
+    #third {
+      position: absolute;
+      left: 0; right: 0; bottom: 0;
+      /* Fixed 75px side padding; lyrics always centered regardless of theme */
+      padding: 2.5vh 75px 3.5vh;
+      display: flex; flex-direction: column; align-items: center; gap: 1vh;
+      transition: opacity .19s ease;
+      opacity: 0;
+    }
+    #third.visible { opacity: 1; }
+    #third.band { background: linear-gradient(transparent, rgba(0,0,0,.72) 30%); }
+    #third-text {
+      color: #fff;
+      text-align: center;
+      white-space: pre-wrap;
+      line-height: 1.3;
+      text-shadow: 0 2px 12px rgba(0,0,0,.9);
+      width: 100%;
+    }
+    #third-meta {
+      font-family: 'Helvetica Neue', sans-serif;
+      font-size: 1.9vh;
+      color: rgba(255,255,255,.72);
+      text-shadow: 0 1px 6px rgba(0,0,0,.9);
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <div id="media-layer" style="position:absolute; inset:0; display:none; background:#000;">
+      <img id="media-img" style="width:100%; height:100%; object-fit:cover; display:none;">
+      <video id="media-vid" style="width:100%; height:100%; object-fit:cover; display:none;" autoplay loop muted playsinline></video>
+    </div>
+    <div id="third">
+      <div id="third-text"></div>
+      <div id="third-meta"></div>
+    </div>
+    <div id="notation-band" style="position:absolute; left:0; right:0; bottom:0; height:32vh; background:#fff; display:none; align-items:center; justify-content:center; padding:1.5vh 75px; box-sizing:border-box;">
+      <img id="notation-img" style="max-width:100%; max-height:100%; object-fit:contain;">
+    </div>
+    <div id="msg-banner" style="position:absolute; top:0; left:0; right:0; background:rgba(0,0,0,.8); color:#ffd76a; font-family:'Helvetica Neue',sans-serif; font-size:3.4vh; font-weight:700; text-align:center; padding:1.6vh 4vw; display:none;"></div>
+    <img id="watermark" style="position:absolute; display:none; width:10vw; max-height:14vh; object-fit:contain; opacity:.85; z-index:6;">
+  </div>
+  <script src="stream.js"></script>
+</body>
+</html>

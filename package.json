@@ -1,0 +1,27 @@
+{
+  "name": "faithscreens",
+  "productName": "FaithScreens",
+  "version": "1.0.0",
+  "description": "FaithScreens: worship presentation software simple enough for any volunteer to run.",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "package": "electron-packager . \"FaithScreens\" --platform=darwin --arch=arm64 --out=dist --overwrite --icon=assets/icon.icns --ignore='^/dist' --ignore='^/build-dmg\\.sh' --ignore='\\.map$' --ignore='^/node_modules/pdfjs-dist/(legacy|web|types|image_decoders|lib)' --ignore='^/tools' --ignore='^/assets/ESV Bible\\.pdf'",
+    "dmg": "./build-dmg.sh",
+    "check": "node tools/check.js"
+  },
+  "author": "Weslee Trout",
+  "license": "SEE LICENSE IN LICENSE.md",
+  "devDependencies": {
+    "@electron/packager": "^20.3.0",
+    "electron": "^32.0.0"
+  },
+  "dependencies": {
+    "pdfjs-dist": "^3.11.174"
+  },
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/wantedlinger/faithscreens.git"
+  }
+}

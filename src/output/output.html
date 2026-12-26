@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' wtmedia: data:; media-src 'self' wtmedia:;">
+  <!-- notation band sits above backgrounds but below black/message layers -->
+  <title>FaithScreens Output</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; background: #000; overflow: hidden; cursor: none; }
+    #bg-layer, #bg-video, #black-layer {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+    }
+    #bg-layer { background-size: cover; background-position: center; transition: background-image .3s ease; }
+    #bg-video { object-fit: cover; display: none; }
+    #text-layer {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column;
+      padding: 5vh 6vw;
+      transition: opacity .18s ease;
+    }
+    #slide-text {
+      flex: 1; display: flex; flex-direction: column; justify-content: center;
+      white-space: pre-wrap; word-wrap: break-word;
+    }
+    #slide-text .line { display: block; }
+    #meta-line {
+      font-family: 'Helvetica Neue', sans-serif;
+      font-size: 2.2vh; opacity: .75; color: #fff;
+      text-align: right; padding-top: 1.5vh;
+      text-shadow: 0 2px 8px rgba(0,0,0,.8);
+    }
+    #black-layer { background: #000; opacity: 0; transition: opacity .25s ease; pointer-events: none; }
+    .hidden { opacity: 0 !important; }
+    /* Pre-service countdown on the audience screen */
+    #timer-layer {
+      position: absolute; inset: 0;
+      display: none;
+      flex-direction: column; align-items: center; justify-content: center;
+      gap: 2vh;
+      font-family: 'Helvetica Neue', sans-serif;
+      text-shadow: 0 4px 24px rgba(0,0,0,.85);
+      pointer-events: none;
+    }
+    #timer-layer.corner { inset: auto 0 5vh 0; }
+    #timer-label-main {
+      font-size: 4vh; font-weight: 600; letter-spacing: .04em;
+      color: rgba(255,255,255,.88);
+    }
+    #timer-value {
+      font-size: 17vh; font-weight: 800; line-height: 1;
+      color: #fff; font-variant-numeric: tabular-nums;
+    }
+    #timer-value.warn { color: #ff6f6f; }
+    #timer-layer.corner #timer-label-main { font-size: 2.1vh; }
+    #timer-layer.corner #timer-value { font-size: 5.5vh; }
+    #msg-banner {
+      position: absolute; top: 0; left: 0; right: 0;
+      background: rgba(0,0,0,.8);
+      color: #ffd76a;
+      font-family: 'Helvetica Neue', sans-serif;
+      font-size: 3.4vh; font-weight: 700;
+      text-align: center;
+      padding: 1.6vh 4vw;
+      text-shadow: 0 2px 8px rgba(0,0,0,.8);
+      display: none;
+      z-index: 10;
+    }
+  </style>
+</head>
+<body>
+  <div id="bg-layer"></div>
+  <video id="bg-video" autoplay loop muted playsinline></video>
+  <div id="text-layer">
+    <div id="slide-text"></div>
+    <div id="meta-line"></div>
+  </div>
+  <div id="notation-band" style="position:absolute; left:0; right:0; bottom:0; height:34vh; background:#fff; display:none; align-items:center; justify-content:center; padding:1.5vh 4vw; box-sizing:border-box;">
+    <img id="notation-img" style="max-width:100%; max-height:100%; object-fit:contain;">
+  </div>
+  <img id="watermark" style="position:absolute; display:none; width:10vw; max-height:14vh; object-fit:contain; opacity:.85; z-index:5;">
+  <div id="timer-layer">
+    <div id="timer-label-main"></div>
+    <div id="timer-value"></div>
+  </div>
+  <div id="black-layer"></div>
+  <div id="msg-banner"></div>
+  <script src="output.js"></script>
+</body>
+</html>

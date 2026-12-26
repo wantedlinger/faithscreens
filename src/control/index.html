@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' wtmedia: data:; media-src 'self' wtmedia:;">
+  <title>FaithScreens</title>
+  <link rel="stylesheet" href="control.css">
+</head>
+<body>
+  <header id="topbar">
+    <div class="brand">Faith<span>Screens</span></div>
+    <div class="live-controls">
+      <button id="btn-hide-text" class="ctl" title="Hide/show lyrics, keep background (B)">Hide Text <kbd>B</kbd></button>
+      <button id="btn-black" class="ctl" title="Black screen (N)">Black <kbd>N</kbd></button>
+      <button id="btn-logo" class="ctl" title="Clear to logo: show the church logo on main and stream (L)">Logo <kbd>L</kbd></button>
+    </div>
+  </header>
+
+  <main id="layout">
+    <!-- ============ SIDEBAR ============ -->
+    <aside id="sidebar">
+      <nav id="tabs">
+        <button class="tab active" data-tab="service">Service</button>
+        <button class="tab" data-tab="songs">Songs</button>
+        <button class="tab" data-tab="bible">Bible</button>
+        <button class="tab" data-tab="settings">Settings</button>
+      </nav>
+      <div id="settings-subtabs" style="display:none">
+        <button class="subtab active" data-sub="media">Media</button>
+        <button class="subtab" data-sub="theme">Theme</button>
+        <button class="subtab" data-sub="outputs">Outputs</button>
+        <button class="subtab" data-sub="import">Import</button>
+      </div>
+
+      <!-- Service -->
+      <section class="panel active" id="panel-service">
+        <div class="panel-actions">
+          <select id="service-select"></select>
+          <button id="svc-new" class="small" title="Create a new service">New</button>
+          <button id="svc-dup" class="small" title="Copy this service (for next week's order)">Copy</button>
+          <button id="svc-del" class="small danger" title="Delete this service">&#10005;</button>
+        </div>
+        <div class="panel-actions">
+          <input type="text" id="svc-name" placeholder="Service name">
+        </div>
+        <div class="panel-actions svc-add-row">
+          <button id="svc-add-song" class="small">+ Song</button>
+          <button id="svc-add-scripture" class="small">+ Bible</button>
+          <button id="svc-add-text" class="small" title="A typed announcement or welcome slide">+ Text</button>
+          <button id="svc-add-media" class="small">+ Media</button>
+          <button id="svc-add-slides" class="small" title="Import a deck exported as PDF from PowerPoint, Keynote, or Google Slides">+ Slides</button>
+        </div>
+        <div id="svc-hint" class="hint">Build the running order, then click items top to bottom during the service. + Slides takes PowerPoint, Keynote, and PDF files, or a pasted Google Slides link. Use Refresh on a deck to pull its latest version.</div>
+        <div id="service-items" class="scroll-list"></div>
+      </section>
+
+      <!-- Songs -->
+      <section class="panel" id="panel-songs">
+        <div class="panel-actions">
+          <input type="search" id="song-search" placeholder="Search songs...">
+        </div>
+        <div class="panel-actions">
+          <button id="btn-import-songs" class="small">Import Files</button>
+          <button id="btn-new-song" class="small">New Song</button>
+        </div>
+        <div id="song-list" class="scroll-list"></div>
+      </section>
+
+      <!-- Bible -->
+      <section class="panel" id="panel-bible">
+        <div class="panel-actions">
+          <select id="bible-translation"></select>
+        </div>
+        <div class="panel-actions">
+          <input type="text" id="bible-ref" placeholder='e.g. John 3:16-18'>
+          <button id="btn-bible-go" class="small">Go</button>
+        </div>
+        <div id="bible-hint" class="hint">Type a reference and press Enter. Ranges work: Psalm 23, Romans 8:28-39.</div>
+        <div id="esv-key-row">
+          <div class="panel-actions">
+            <input type="password" id="esv-key" placeholder="ESV API key (free at api.esv.org)">
+            <button id="esv-key-save" class="small">Save</button>
+          </div>
+          <div class="hint">ESV is not installed on this Mac. Paste a free api.esv.org key to use ESV online.</div>
+        </div>
+        <div id="bible-result" class="scroll-list"></div>
+      </section>
+
+      <!-- Backgrounds -->
+      <section class="panel" id="panel-media">
+        <div class="panel-actions">
+          <button id="btn-import-media" class="small">Import Images / Video</button>
+          <button id="btn-bg-none" class="small">Plain Color</button>
+        </div>
+        <div class="hint">Add as many images and video loops as you want. Click one to use it as the global default background behind all lyrics and scripture. &#9654; plays an item fullscreen on all outputs; a song can get its own background via the Background button in its header.</div>
+        <div id="media-grid" class="scroll-list media-grid"></div>
+      </section>
+
+      <!-- Theme -->
+      <section class="panel" id="panel-theme">
+        <div class="theme-form scroll-list">
+          <label>Font
+            <select id="th-font">
+              <option>Helvetica Neue</option>
+              <option>Arial</option>
+              <option>Avenir Next</option>
+              <option>Futura</option>
+              <option>Georgia</option>
+              <option>Gill Sans</option>
+              <option>Impact</option>
+              <option>Palatino</option>
+              <option>Baskerville</option>
+              <option>Trebuchet MS</option>
+            </select>
+          </label>
+          <label>Text size <span id="th-size-val"></span>
+            <input type="range" id="th-size" min="28" max="120" step="2">
+          </label>
+          <label>Weight
+            <select id="th-weight">
+              <option value="400">Regular</option>
+              <option value="600">Semibold</option>
+              <option value="700">Bold</option>
+              <option value="800">Heavy</option>
+            </select>
+          </label>
+          <label>Text color
+            <input type="color" id="th-color">
+          </label>
+          <label class="row"><input type="checkbox" id="th-shadow"> Text shadow</label>
+          <label class="row"><input type="checkbox" id="th-uppercase"> ALL CAPS</label>
+          <label>Alignment
+            <select id="th-align">
+              <option value="center">Center</option>
+              <option value="left">Left</option>
+              <option value="right">Right</option>
+            </select>
+          </label>
+          <label>Vertical position
+            <select id="th-valign">
+              <option value="center">Middle</option>
+              <option value="top">Top</option>
+              <option value="bottom">Bottom</option>
+            </select>
+          </label>
+          <label>Background color (when no image)
+            <input type="color" id="th-bgcolor">
+          </label>
+          <label>Max lines per slide <span id="th-lines-val"></span>
+            <input type="range" id="th-lines" min="1" max="8" step="1">
+          </label>
+          <label>Slide transition
+            <select id="th-transition">
+              <option value="fade">Fade</option>
+              <option value="cut">Cut (instant)</option>
+            </select>
+          </label>
+
+          <div class="hint">Changes apply live and are saved automatically. Per-output options (lower thirds, captions, displays) live in the Outputs tab.</div>
+        </div>
+      </section>
+      <!-- Import from WorshipTools -->
+      <section class="panel" id="panel-import">
+        <div class="theme-form scroll-list">
+          <div class="settings-head">Import from WorshipTools</div>
+          <div class="hint">Brings your WorshipTools songs, services, slide decks and media into FaithScreens. It reads the copy that WorshipTools Presenter keeps on this Mac, so run it on the Mac where Presenter is installed and signed in. WorshipTools itself is not changed, and running it again only brings in what changed.</div>
+          <div class="panel-actions">
+            <button id="wt-scan" class="small primary">Find WorshipTools data</button>
+            <button id="wt-pick" class="small" title="Use a Presenter folder copied from another Mac">Choose folder...</button>
+          </div>
+          <div id="wt-status" class="hint"></div>
+          <div id="wt-preview" style="display:none">
+            <div id="wt-stats" class="wt-stats"></div>
+            <label>Services to bring in
+              <select id="wt-range">
+                <option value="">All services</option>
+                <option value="12">Last 12 months</option>
+                <option value="3">Last 3 months</option>
+              </select>
+            </label>
+            <button id="wt-go" class="primary">Import</button>
+          </div>
+          <div id="wt-report"></div>
+          <div id="wt-missing"></div>
+        </div>
+      </section>
+
+      <!-- Outputs settings -->
+      <section class="panel" id="panel-outputs">
+        <div class="theme-form scroll-list">
+          <div class="settings-head">Displays</div>
+          <div class="hint">Pin an output to a display and it opens there automatically every time the app starts. Auto picks for you; Window opens a draggable window.</div>
+          <label>Main screen
+            <select id="disp-main"></select>
+          </label>
+          <label>Stage display
+            <select id="disp-stage"></select>
+          </label>
+          <label>Stream (lower thirds)
+            <select id="disp-stream"></select>
+          </label>
+          <button id="btn-identify" class="small">Identify Displays</button>
+          <div id="disp-status" class="hint"></div>
+
+          <div class="settings-head">Main screen caption</div>
+          <div class="hint">The small line at the bottom of the main screen.</div>
+          <label>Show
+            <select id="cap-main">
+              <option value="title">Song title / reference</option>
+              <option value="title-author">Title + author</option>
+              <option value="copyright">Copyright / CCLI</option>
+              <option value="custom">Custom text</option>
+              <option value="none">Nothing</option>
+            </select>
+          </label>
+          <input type="text" id="cap-main-custom" placeholder="Custom caption text" style="display:none">
+
+          <div class="settings-head">Stage display</div>
+          <label class="row"><input type="checkbox" id="stage-clock"> Show clock</label>
+          <label class="row"><input type="checkbox" id="stage-next"> Show next slide preview</label>
+
+          <div class="settings-head">Logo &amp; watermark</div>
+          <div class="hint">The logo shows fullscreen on main and stream when you press Logo (or L): the classic pre-service and "be right back" screen. The watermark is a small persistent overlay (e.g. church logo in a corner).</div>
+          <label>Logo image (Clear to Logo)
+            <select id="logo-select"></select>
+          </label>
+          <label>Main screen watermark
+            <select id="wm-main"></select>
+          </label>
+          <label>Stream watermark
+            <select id="wm-stream"></select>
+          </label>
+          <label>Watermark corner
+            <select id="wm-corner">
+              <option value="tr">Top right</option>
+              <option value="tl">Top left</option>
+              <option value="br">Bottom right</option>
+              <option value="bl">Bottom left</option>
+            </select>
+          </label>
+
+          <div class="settings-head">Remote control</div>
+          <div class="hint">Lets a Stream Deck, Bitfocus Companion, or a phone browser trigger the app over HTTP: next/previous slide, blank, black, logo, messages, and timers. No password: enable LAN access only on a trusted church network.</div>
+          <label class="row"><input type="checkbox" id="remote-enabled"> Enable remote control API</label>
+          <label class="row"><input type="checkbox" id="remote-lan"> Allow other devices on the network (LAN)</label>
+          <label>Port
+            <input type="number" id="remote-port" min="1024" max="65535">
+          </label>
+          <div id="remote-status" class="hint"></div>
+
+          <div class="settings-head">Sheet music (notation)</div>
+          <div class="hint">When a song section has a notation image attached (Notation button in the song header), these outputs show it on a white band. Slides without notation show text as usual.</div>
+          <label class="row"><input type="checkbox" id="not-main"> Main screen</label>
+          <label class="row"><input type="checkbox" id="not-stage"> Stage display</label>
+          <label class="row"><input type="checkbox" id="not-stream"> Stream (lower third)</label>
+
+          <div class="settings-head">Stream lower thirds</div>
+          <label>Caption under the lyrics
+            <select id="cap-stream">
+              <option value="title">Song title / reference</option>
+              <option value="title-author">Title + author</option>
+              <option value="copyright">Copyright / CCLI</option>
+              <option value="custom">Custom text</option>
+              <option value="none">Nothing</option>
+            </select>
+          </label>
+          <input type="text" id="cap-stream-custom" placeholder="Custom caption text" style="display:none">
+          <label>Stream background
+            <select id="th-stream-bg">
+              <option value="#000000">Black</option>
+              <option value="#00ff00">Green (chroma key)</option>
+              <option value="#0000ff">Blue (chroma key)</option>
+            </select>
+          </label>
+          <label>Lower third text size <span id="th-stream-size-val"></span>
+            <input type="range" id="th-stream-size" min="24" max="80" step="2">
+          </label>
+          <label class="row"><input type="checkbox" id="th-stream-band"> Dark band behind text <span id="band-note" class="hint" style="padding:0;"></span></label>
+          <div class="hint">The band darkens the bottom of the frame so lyrics stay readable when the stream is laid over video. On the black background it blends into the black in this window (you will see its effect in OBS). With a green or blue chroma-key background it is switched off automatically, along with the soft shadow, so the key stays clean.</div>
+
+          <div class="hint">Changes apply live and are saved automatically.</div>
+        </div>
+      </section>
+    </aside>
+
+    <!-- ============ DECK ============ -->
+    <section id="deck-area">
+      <div id="deck-header">
+        <div>
+          <h2 id="deck-title">Nothing selected</h2>
+          <div id="deck-sub" class="hint"></div>
+        </div>
+        <div id="deck-actions">
+          <span class="deck-order" id="arr-wrap" style="display:none">
+            Order
+            <select id="arr-select" title="Play the song in a saved order (Verse 1, Chorus, Verse 2...)"></select>
+            <button id="arr-edit" class="small" title="Build or change song orders">Edit order</button>
+          </span>
+          <button id="btn-slides-refresh" class="small" style="display:none">Refresh slides</button>
+          <button id="btn-song-notation" class="small" style="display:none" title="Attach sheet-music images (per section) shown on the outputs">Notation</button>
+          <button id="btn-song-bg" class="small" style="display:none" title="Set a background just for this song (overrides the global default)">Background</button>
+          <button id="btn-edit-song" class="small" style="display:none">Edit song</button>
+          <button id="btn-delete-song" class="small danger" style="display:none">Delete</button>
+        </div>
+      </div>
+      <div id="slide-grid" class="scroll-list"></div>
+    </section>
+
+    <!-- ============ PREVIEW ============ -->
+    <aside id="preview-panel">
+      <h3>Live Output</h3>
+      <div id="preview-frame">
+        <div id="pv-bg"></div>
+        <video id="pv-video" autoplay loop muted playsinline></video>
+        <div id="pv-text-wrap"><div id="pv-text"></div><div id="pv-meta"></div></div>
+        <div id="pv-notation" style="position:absolute; left:0; right:0; bottom:0; height:34%; background:#fff; display:none; align-items:center; justify-content:center; padding:2px 8px;"><img style="max-width:100%; max-height:100%; object-fit:contain;"></div>
+        <div id="pv-black"></div>
+        <div id="pv-msg"></div>
+        <div id="pv-status"></div>
+      </div>
+      <div id="pv-nav">
+        <button id="btn-prev" class="small">&#8592; Prev</button>
+        <button id="btn-next" class="small">Next &#8594;</button>
+      </div>
+      <div id="loop-row" class="panel-actions">
+        <button id="btn-loop" class="small" title="Auto-advance through this deck (for pre-service announcement loops)">Loop: Off</button>
+        <input type="number" id="loop-secs" min="2" max="120" value="8" title="Seconds per slide" style="width:64px; flex:none;">
+        <span class="hint" style="align-self:center;">sec</span>
+      </div>
+
+      <h3>Timer</h3>
+      <div class="panel-actions">
+        <input type="text" id="timer-input" placeholder="Minutes (e.g. 5) or time (e.g. 9:30)">
+      </div>
+      <div class="msg-targets">
+        <label><input type="checkbox" id="timer-t-stage" checked> Stage</label>
+        <label><input type="checkbox" id="timer-t-main"> Main screen</label>
+      </div>
+      <input type="text" id="timer-label" placeholder="Label on screen (e.g. Service starts in)">
+      <div class="panel-actions">
+        <button id="timer-start" class="small">Countdown</button>
+        <button id="timer-elapsed" class="small">Elapsed</button>
+        <button id="timer-clear" class="small">Clear</button>
+      </div>
+
+      <h3>Output On / Off</h3>
+      <div class="power-row">
+        <button id="pw-main" class="pw on">Main</button>
+        <button id="pw-stage" class="pw on">Stage</button>
+        <button id="pw-stream" class="pw on">Stream</button>
+      </div>
+
+      <h3>Message</h3>
+      <input type="text" id="msg-text" placeholder="e.g. Parents: please come to the nursery">
+      <div class="msg-targets">
+        <label><input type="checkbox" id="msg-t-main" checked> Main</label>
+        <label><input type="checkbox" id="msg-t-stage" checked> Stage</label>
+        <label><input type="checkbox" id="msg-t-stream"> Stream</label>
+      </div>
+      <div id="msg-actions">
+        <button id="msg-show" class="small primary">Show Message</button>
+        <button id="msg-clear" class="small">Clear</button>
+      </div>
+
+      <div class="hint keys">
+        <div><kbd>&#8594;</kbd> / <kbd>Space</kbd> next slide &nbsp; <kbd>&#8592;</kbd> previous</div>
+        <div><kbd>B</kbd> hide/show text &nbsp; <kbd>N</kbd> black &nbsp; <kbd>L</kbd> logo</div>
+        <div><kbd>&#8984;K</kbd> find a song, verse or service item</div>
+      </div>
+      <div id="output-status" class="hint"></div>
+    </aside>
+  </main>
+
+  <!-- ============ SONG EDITOR MODAL ============ -->
+  <div id="editor-overlay" class="overlay" style="display:none">
+    <div id="editor">
+      <h3 id="editor-title">New Song</h3>
+      <div class="editor-row">
+        <input type="text" id="ed-title" placeholder="Song title">
+      </div>
+      <div class="editor-row two" id="ed-meta-row">
+        <input type="text" id="ed-author" placeholder="Author / artist (optional)">
+        <input type="text" id="ed-copyright" placeholder="Copyright / CCLI (optional)">
+      </div>
+      <div class="hint" id="ed-hint">Write section names on their own line (Verse 1, Chorus, Bridge...). Blank lines split slides.</div>
+      <textarea id="ed-lyrics" placeholder="Verse 1&#10;Amazing grace how sweet the sound&#10;That saved a wretch like me&#10;&#10;Chorus&#10;..."></textarea>
+      <div class="editor-row right">
+        <button id="ed-cancel" class="small">Cancel</button>
+        <button id="ed-save" class="small primary">Save Song</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Song order (arrangement) builder -->
+  <div id="arr-overlay" class="overlay" style="display:none">
+    <div class="modal-card" style="width:540px">
+      <h3>Song order</h3>
+      <div class="hint">Click a section on the left to add it. Repeat a chorus as many times as you sing it.</div>
+      <div class="arr-wrap">
+        <div class="arr-col"><h4>Sections</h4><div class="arr-list" id="arr-sections"></div></div>
+        <div class="arr-col"><h4>Plays in this order</h4><div class="arr-list" id="arr-order"></div></div>
+      </div>
+      <div class="editor-row"><input type="text" id="arr-name" placeholder="Name this order (e.g. Sunday)"></div>
+      <div class="editor-row right">
+        <button id="arr-delete" class="small danger">Delete</button>
+        <button id="arr-cancel" class="small">Cancel</button>
+        <button id="arr-save" class="small primary">Save order</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Generic picker (choose a song / media item / type a reference) -->
+  <div id="picker-overlay" class="overlay" style="display:none">
+    <div id="picker">
+      <h3 id="picker-title">Pick</h3>
+      <input type="text" id="picker-input" placeholder="" style="display:none">
+      <div id="picker-list" class="scroll-list"></div>
+      <div class="editor-row right">
+        <button id="picker-cancel" class="small">Cancel</button>
+        <button id="picker-ok" class="small primary" style="display:none">Add</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="../../node_modules/pdfjs-dist/build/pdf.js"></script>
+  <script src="../../node_modules/pdfjs-dist/build/pdf.worker.js"></script>
+  <script src="../shared/parser.js"></script>
+  <script src="../shared/bible.js"></script>
+  <script src="control.js"></script>
+</body>
+</html>

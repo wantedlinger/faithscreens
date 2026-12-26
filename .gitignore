@@ -1,0 +1,23 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+.env*
+*.bak
+*.tmp
+
+# Never published: licensed Bible text and the tool that reads it.
+# These stay on Wes's Mac only.
+assets/ESV*
+assets/*.pdf
+data/bibles/esv.json
+tools/import-esv-pdf.py
+
+# Signing keys and certificates
+*.p12
+*.p8
+*.pfx
+*.pem
+*.key
+*.cer
+*.mobileprovision

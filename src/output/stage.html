@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' wtmedia: data:; media-src 'self' wtmedia:;">
+  <title>FaithScreens Stage Display</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; background: #000; overflow: hidden; cursor: none; }
+    body {
+      font-family: 'Helvetica Neue', -apple-system, sans-serif;
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+    }
+    #topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 2vh 3vw;
+      border-bottom: 1px solid #222;
+    }
+    #clock {
+      font-size: 5vh;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: #e8eaf0;
+    }
+    #section-label {
+      font-size: 3.2vh;
+      font-weight: 700;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+      color: #4f8cff;
+    }
+    #timer-el {
+      font-size: 5vh;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: #ffd76a;
+    }
+    #timer-el.warn { color: #ff5d63; }
+    #status-badge {
+      font-size: 2.4vh;
+      font-weight: 800;
+      letter-spacing: .12em;
+      padding: .8vh 1.6vw;
+      border-radius: 8px;
+      background: #222;
+      color: #777;
+    }
+    #status-badge.live { background: #e5484d; color: #fff; }
+    #status-badge.warn { background: #8a6d1a; color: #ffe28a; }
+    #current {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      text-align: center;
+      padding: 2vh 4vw;
+      font-weight: 700;
+      line-height: 1.3;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+    }
+    #current.empty { color: #333; }
+    #next-wrap {
+      border-top: 1px solid #222;
+      padding: 2vh 4vw 3vh;
+      min-height: 22vh;
+    }
+    #next-title {
+      font-size: 2.2vh;
+      font-weight: 800;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+      color: #666;
+      margin-bottom: 1vh;
+    }
+    #next-title span { color: #ffd76a; }
+    #next-text {
+      font-size: 3.4vh;
+      font-weight: 600;
+      line-height: 1.35;
+      color: #ffd76a;
+      opacity: .85;
+      text-align: center;
+      white-space: pre-wrap;
+    }
+    #current img, #current video {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      margin: 0 auto;
+    }
+    #msg-banner {
+      position: absolute;
+      left: 0; right: 0;
+      top: 10vh;
+      background: #8a6d1a;
+      color: #fff;
+      font-size: 4.2vh;
+      font-weight: 800;
+      text-align: center;
+      padding: 2vh 4vw;
+      display: none;
+      z-index: 20;
+      box-shadow: 0 6px 30px rgba(0,0,0,.6);
+    }
+    #off-layer {
+      position: absolute; inset: 0;
+      background: #000;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      color: #333;
+      font-size: 4vh;
+      font-weight: 700;
+      letter-spacing: .1em;
+      z-index: 30;
+    }
+  </style>
+</head>
+<body>
+  <div id="topbar">
+    <div style="display:flex; align-items:baseline; gap:2.5vw;">
+      <div id="clock">--:--</div>
+      <div id="timer-el"></div>
+    </div>
+    <div id="section-label"></div>
+    <div id="status-badge">CLEAR</div>
+  </div>
+  <div id="current" class="empty">Stage display ready</div>
+  <div id="next-wrap">
+    <div id="next-title">Next</div>
+    <div id="next-text"></div>
+  </div>
+  <div id="msg-banner"></div>
+  <div id="off-layer">STAGE OUTPUT OFF</div>
+  <script src="stage.js"></script>
+</body>
+</html>
