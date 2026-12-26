@@ -1,7 +1,7 @@
 {
   "name": "faithscreens",
   "productName": "FaithScreens",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "FaithScreens: worship presentation software simple enough for any volunteer to run.",
   "main": "main.js",
   "scripts": {
@@ -69,5 +69,8 @@
       "deleteAppDataOnUninstall": false,
       "artifactName": "FaithScreens-Setup-${version}.${ext}"
     }
+  },
+  "overrides": {
+    "tar": "^8.0.2"
   }
 }
