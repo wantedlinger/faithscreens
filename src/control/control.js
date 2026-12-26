@@ -10,6 +10,9 @@ if (window.api.platform === 'win32') {
   window.confirm = (text) => window.api.systemDialog(text, true);
 }
 
+// The browser planner has no projector, so nothing there is "live".
+const LIVE_WORD = window.api.planner ? 'SHOWING' : 'LIVE';
+
 let library = { songs: [] };
 let currentSong = null;         // selected song object
 let deck = [];                  // [{ label, lines, meta: { small } }]
@@ -163,7 +166,7 @@ function renderPreview(state) {
   if (!state.outputs || state.outputs.main === false) { status.textContent = 'MAIN OFF'; status.className = ''; $('pv-black').style.opacity = 1; }
   else if (state.mode === 'logo') { status.textContent = 'LOGO'; status.className = ''; }
   else if (state.mode === 'media' && state.media) { status.textContent = 'MEDIA'; status.className = 'live'; }
-  else if (state.mode === 'slide' && state.slide) { status.textContent = 'LIVE'; status.className = 'live'; }
+  else if (state.mode === 'slide' && state.slide) { status.textContent = LIVE_WORD; status.className = 'live'; }
   else if (state.mode === 'black') { status.textContent = 'BLACK'; status.className = ''; }
   else if (state.mode === 'blank') { status.textContent = 'TEXT HIDDEN'; status.className = ''; }
   else { status.textContent = 'CLEAR'; status.className = ''; }
@@ -241,7 +244,7 @@ function renderDeck() {
       '<div class="sc-top">' +
       '<span class="sc-dot" style="background:' + sectionColor(slide.label) + '"></span>' +
       '<span class="sc-label">' + escapeHtml(slide.label || 'Slide ' + (i + 1)) + '</span>' +
-      (isLive ? '<span class="sc-live">LIVE</span>' : '') +
+      (isLive ? '<span class="sc-live">' + LIVE_WORD + '</span>' : '') +
       '</div><div class="sc-stage">' + stage + '</div>';
     card.addEventListener('click', () => goLive(i));
     grid.appendChild(card);
@@ -255,7 +258,7 @@ function renderSlideGridLiveMarkers() {
     const top = card.querySelector('.sc-top');
     if (!top) return;
     const tag = top.querySelector('.sc-live');
-    if (isLive && !tag) top.insertAdjacentHTML('beforeend', '<span class="sc-live">LIVE</span>');
+    if (isLive && !tag) top.insertAdjacentHTML('beforeend', '<span class="sc-live">' + LIVE_WORD + '</span>');
     if (!isLive && tag) tag.remove();
   });
 }
@@ -2019,6 +2022,15 @@ function initBackups() {
     await refreshLibrary();
     renderDeck();
     if (mode === 'slide') { mode = 'clear'; pushState(); }
+  });
+  // Desktop: save the song list for planners. Planner: open that file.
+  if (window.api.planner) $('btn-songs-file').textContent = 'Open songs file...';
+  $('btn-songs-file').addEventListener('click', async () => {
+    const r = await window.api.songsFile();
+    if (r.error) alert(r.error);
+    if (!r.ok) return;
+    $('songs-file-status').textContent = r.message;
+    await refreshLibrary();
   });
   $('btn-import-songs').addEventListener('click', async () => {
     const res = await window.api.importSongs();

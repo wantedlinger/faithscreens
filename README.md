@@ -90,6 +90,15 @@ Pinned outputs reopen on their own display at launch. If macOS renumbers the dis
 
 **Save as file...** on the Service tab makes one `.faithservice` file with the running order, songs, slides and media. **Open file...** on the other computer adds it. Songs and media already there are never overwritten: identical ones are reused and different ones are added beside them. Bible passages travel as references, so the other computer needs the same translation installed. Share song files only as your church's licences allow.
 
+## Planning in a browser
+
+`npm run build:web` builds the planner into `dist/web`, a plain website with no server code or accounts. Someone can build a service on any computer, then **Save as file...** and send it to the church computer, which opens it with **Open file...**.
+
+- The person running Sundays uses **Songs > Save songs for planner...** once, so planners can pick from the church's own songs.
+- Songs, services and media stay in the planner's own browser and are never uploaded. Clearing the browser's data deletes them, so save finished services as files.
+- PowerPoint, Keynote and Google Slides decks need to be exported as PDF first. ESV is only on the church computer.
+- Projectors, timers, messages and the stream stay in the desktop app.
+
 ## Backups
 
 FaithScreens makes a dated backup of songs, services and settings when it opens, before imports, deletions and restores, and while you work. Copies are kept for 30 days in **Settings > Backups**, where one click goes back to any of them. The state before a restore is backed up too, so a restore can be undone.
