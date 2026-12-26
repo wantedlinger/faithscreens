@@ -1814,6 +1814,8 @@ const BACKUP_REASONS = {
   'before-delete': 'Before deleting a song', 'before-restore': 'Before a restore'
 };
 
+const countOf = (n, word) => (n || 0) + ' ' + word + (n === 1 ? '' : 's');
+
 async function renderBackups() {
   const { backups, folder, lastCopy } = await window.api.listBackups();
   $('bk-folder').textContent = folder
@@ -1830,7 +1832,7 @@ async function renderBackups() {
     when.textContent = new Date(b.time).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     const what = document.createElement('div');
     what.className = 'hint';
-    what.textContent = (BACKUP_REASONS[b.reason] || 'Backup') + ' · ' + (b.songs || 0) + ' songs, ' + (b.services || 0) + ' services';
+    what.textContent = (BACKUP_REASONS[b.reason] || 'Backup') + ' · ' + countOf(b.songs, 'song') + ', ' + countOf(b.services, 'service');
     info.append(when, what);
     const btn = document.createElement('button');
     btn.className = 'small';

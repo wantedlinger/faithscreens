@@ -354,7 +354,8 @@ function createControlWindow() {
   controlWin.webContents.on('render-process-gone', (e, details) => {
     if (details.reason === 'clean-exit') return;
     recoverSession = lastSession;
-    notice('The operator window stopped (' + details.reason + ') and was reloaded.');
+    logLine('error', 'Operator window stopped: ' + details.reason);
+    notice('This window stopped working and was reopened. The screens kept showing the current slide.');
     if (!reloadAllowed('control')) return;
     controlWin.webContents.reload();
   });
@@ -806,8 +807,8 @@ ipcMain.handle('backup:restoreFromFolder', async () => {
   const go = await dialog.showMessageBox(controlWin, {
     type: 'question', buttons: ['Cancel', 'Restore'], defaultId: 0, cancelId: 0,
     message: 'Replace the songs and services on this computer?',
-    detail: 'With the backup from ' + new Date(newest.time).toLocaleString() + ' (' + (newest.songs || 0) + ' songs, ' +
-      (newest.services || 0) + ' services). What is here now is backed up first, so you can go back.'
+    detail: 'With the backup from ' + new Date(newest.time).toLocaleString() + ' (' + (newest.songs || 0) + ' song' + (newest.songs === 1 ? '' : 's') + ', ' +
+      (newest.services || 0) + ' service' + (newest.services === 1 ? '' : 's') + '). What is here now is backed up first, so you can go back.'
   });
   if (go.response !== 1) return { canceled: true };
   try {
