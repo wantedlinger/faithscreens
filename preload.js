@@ -28,6 +28,8 @@ contextBridge.exposeInMainWorld('api', {
   // Services
   getServices: () => ipcRenderer.invoke('services:get'),
   saveServices: (doc) => ipcRenderer.invoke('services:save', doc),
+  saveServiceFile: (id) => ipcRenderer.invoke('service:saveFile', id),
+  openServiceFile: () => ipcRenderer.invoke('service:openFile'),
 
   // Sheet-music notation
   pickNotation: (songId) => ipcRenderer.invoke('notation:pick', songId),

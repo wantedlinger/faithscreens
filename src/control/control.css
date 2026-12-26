@@ -536,3 +536,4 @@ input[type="checkbox"] { width: auto; accent-color: var(--accent); }
 .bk-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 10px; font-size: 12.5px; border-top: 1px solid var(--line); }
 .bk-row:first-child { border-top: none; }
 #bk-folder { word-break: break-all; }
+#svc-file-status:empty { display: none; }
