@@ -86,6 +86,10 @@ Three things reset on purpose every launch: whatever was live on screen (the app
 
 Pinned outputs reopen on their own display at launch. If macOS renumbers the displays after a reboot or a cable swap, the pin is matched by the display's name and size instead of its number and then repairs itself, and Settings > Outputs says where each output will actually open. A display that is pinned but unplugged says "not connected" rather than quietly reverting to Auto.
 
+## Moving a service to another computer
+
+**Save as file...** on the Service tab makes one `.faithservice` file with the running order, songs, slides and media. **Open file...** on the other computer adds it. Songs and media already there are never overwritten: identical ones are reused and different ones are added beside them. Bible passages travel as references, so the other computer needs the same translation installed. Share song files only as your church's licences allow.
+
 ## Backups
 
 FaithScreens makes a dated backup of songs, services and settings when it opens, before imports, deletions and restores, and while you work. Copies are kept for 30 days in **Settings > Backups**, where one click goes back to any of them. The state before a restore is backed up too, so a restore can be undone.

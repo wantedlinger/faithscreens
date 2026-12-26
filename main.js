@@ -12,6 +12,7 @@ const { createStore } = require('./src/main/storage');
 const { planDisplayChange } = require('./src/main/displays');
 const { newKey, authorize } = require('./src/main/remote-auth');
 const { serveMedia } = require('./src/main/media-protocol');
+const serviceFile = require('./src/main/service-file');
 
 let controlWin = null;
 let outputWin = null;
@@ -734,6 +735,53 @@ ipcMain.handle('settings:set', (e, patch) => {
   store().write('settings.json', next);
   applyRemoteServer(next.remote);
   return next;
+});
+
+// ---------- IPC: a service as one file ----------
+
+const SERVICE_FILTER = [{ name: 'FaithScreens service', extensions: ['faithservice'] }];
+const newId = (prefix) => prefix + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
+
+function saveServiceTo(id, out) {
+  const service = getServices().services.find(s => s.id === id);
+  if (!service) throw new Error('That service could not be found.');
+  return serviceFile.exportService({ service, library: getLibrary(), mediaDir: mediaDir(), out, appVersion: app.getVersion() });
+}
+
+ipcMain.handle('service:saveFile', async (e, id) => {
+  const service = getServices().services.find(s => s.id === id);
+  if (!service) return { error: 'That service could not be found.' };
+  const safeName = service.name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '-').replace(/^\.+/, '').trim() || 'Service';
+  const res = await dialog.showSaveDialog(controlWin, {
+    title: 'Save this service as a file',
+    defaultPath: path.join(app.getPath('documents'), safeName + '.faithservice'),
+    filters: SERVICE_FILTER
+  });
+  if (res.canceled || !res.filePath) return { canceled: true };
+  try {
+    return { ok: true, file: path.basename(res.filePath), ...await saveServiceTo(id, res.filePath) };
+  } catch (err) { return { error: err.message }; }
+});
+
+ipcMain.handle('service:openFile', async () => {
+  const res = await dialog.showOpenDialog(controlWin, { title: 'Open a service file', properties: ['openFile'], filters: SERVICE_FILTER });
+  if (res.canceled || !res.filePaths.length) return { canceled: true };
+  const file = res.filePaths[0];
+  try {
+    const info = await serviceFile.inspect(file);
+    let mode = 'both';
+    const mine = getServices().services.find(s => s.id === info.id);
+    if (mine) {
+      const pick = await dialog.showMessageBox(controlWin, {
+        type: 'question', buttons: ['Cancel', 'Keep both', 'Replace mine'], defaultId: 1, cancelId: 0,
+        message: '"' + mine.name + '" is already on this computer.',
+        detail: 'Replacing swaps your running order for the one in the file. Your songs are never overwritten, and a backup is made first.'
+      });
+      if (pick.response === 0) return { canceled: true };
+      if (pick.response === 2) mode = 'replace';
+    }
+    return { ok: true, ...await serviceFile.importService({ file, mode, store: store(), newId }) };
+  } catch (err) { return { error: err.message }; }
 });
 
 // ---------- IPC: backups ----------
@@ -1482,6 +1530,16 @@ async function runSafetyTest() {
     const good = store().list().find(b => b.reason === 'manual');
     await js(controlWin, `window.api.restoreBackup(${JSON.stringify(good.id)})`);
     r.restoredThroughApp = emptied === 0 && getServices().services.length === 1;
+
+    // A service saved as a file and opened again as a second copy.
+    const shared = path.join(outDir, 'test.faithservice');
+    const saved = await saveServiceTo(getServices().services[0].id, shared);
+    const opened = await serviceFile.importService({ file: shared, mode: 'both', store: store(), newId });
+    await js(controlWin, `(async () => { await showOpenedService(${JSON.stringify(opened)}); document.querySelector('[data-tab="service"]').click(); })()`);
+    await wait(400);
+    r.serviceFileWorks = saved.songs === 1 && opened.songsReused === 1 && getServices().services.length === 2 &&
+      await js(controlWin, `currentServiceId === ${JSON.stringify(opened.serviceId)} && document.querySelectorAll('.svc-item').length === 1`);
+    fs.writeFileSync(path.join(outDir, 'safety-service-file.png'), (await controlWin.webContents.capturePage()).toPNG());
 
     // Projector unplugged: its window closes instead of covering the operator.
     placed.main = 999000111;

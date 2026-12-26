@@ -1307,7 +1307,43 @@ async function refreshSlidesItem(item) {
   btn.textContent = label;
 }
 
+async function showOpenedService(r) {
+  library = await window.api.getLibrary();
+  servicesDoc = await window.api.getServices();
+  currentServiceId = r.serviceId;
+  window.api.setSettings({ lastServiceId: currentServiceId });
+  renderSongList();
+  renderServicePanel();
+  $('svc-file-status').textContent = 'Opened "' + r.name + '": ' + countOf(r.songsAdded, 'new song') + ', ' +
+    (r.songsReused || 0) + ' already here, ' + countOf(r.files, 'media file') + '.';
+}
+
+function initServiceFiles() {
+  const status = $('svc-file-status');
+  const run = async (btn, busy, work) => {
+    btn.disabled = true;
+    status.textContent = busy;
+    try {
+      const r = await work();
+      if (r.error) alert(r.error);
+      if (!r.ok) { status.textContent = ''; return null; }
+      return r;
+    } finally { btn.disabled = false; }
+  };
+  $('svc-save-file').addEventListener('click', async (e) => {
+    const svc = currentService();
+    if (!svc) return;
+    const r = await run(e.target, 'Saving...', () => window.api.saveServiceFile(svc.id));
+    if (r) status.textContent = 'Saved ' + r.file + '.' + (r.missing.length ? ' Not included, because they are missing here: ' + r.missing.join(', ') + '.' : '');
+  });
+  $('svc-open-file').addEventListener('click', async (e) => {
+    const r = await run(e.target, 'Opening...', () => window.api.openServiceFile());
+    if (r) await showOpenedService(r);
+  });
+}
+
 function initServices() {
+  initServiceFiles();
   $('svc-new').addEventListener('click', svcNew);
   $('svc-dup').addEventListener('click', () => {
     const svc = currentService();
