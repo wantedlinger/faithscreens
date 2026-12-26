@@ -5,6 +5,11 @@ const $ = (id) => document.getElementById(id);
 // ---------- State ----------
 
 let settings = null;            // { theme: {...} }
+if (window.api.platform === 'win32') {
+  window.alert = (text) => { window.api.systemDialog(text, false); };
+  window.confirm = (text) => window.api.systemDialog(text, true);
+}
+
 let library = { songs: [] };
 let currentSong = null;         // selected song object
 let deck = [];                  // [{ label, lines, meta: { small } }]
@@ -1478,7 +1483,7 @@ function wtRenderMissing(list, total) {
   const kinds = { video: 'Video', image: 'Image', slides: 'Slides' };
   box.innerHTML =
     '<div class="settings-head">Files still in WorshipTools\' cloud (' + nf(total) + ')</div>' +
-    '<div class="hint">WorshipTools only keeps a file on this Mac once Presenter has used it. Open these services in WorshipTools Presenter so it downloads them, then press Find and Import again. Services that use them are imported without these items.</div>' +
+    '<div class="hint">WorshipTools only keeps a file on this computer once Presenter has used it. Open these services in WorshipTools Presenter so it downloads them, then press Find and Import again. Services that use them are imported without these items.</div>' +
     '<div class="wt-missing-list">' + list.map(m =>
       '<div><span title="' + escapeHtml(m.name) + '">' + escapeHtml(m.name) + '</span><span>' +
       (kinds[m.kind] || '') + (m.lastUsed ? ' · last used ' + m.lastUsed : '') + '</span></div>'
@@ -1503,7 +1508,7 @@ async function wtRenderPreview() {
   $('wt-stats').innerHTML =
     row('New songs', p.songs.add, songSub) +
     row('New services', p.services.add, svcSub || (p.services.total + ' in range')) +
-    row('Media files on this Mac', p.media.available) +
+    row('Media files on this computer', p.media.available) +
     (missing ? row('Media still in the cloud', missing, fmtBytes(p.media.missingBytes)) : '');
   $('wt-go').disabled = !(p.songs.add + p.songs.update + p.services.add + p.services.update) && !p.media.available;
   wtRenderMissing(p.missing, missing);
@@ -1565,8 +1570,8 @@ async function wtImportNow() {
     ];
     if (decks.done) lines.push(nf(decks.done) + ' slide decks downloaded or converted.');
     if (r.samplesReplaced) lines.push(nf(r.samplesReplaced) + ' sample hymns replaced by your own WorshipTools copy.');
-    if (decks.failed.length) lines.push(nf(decks.failed.length) + ' slide decks could not be prepared yet (a Google Slides deck that is not shared by link, or no PowerPoint/Keynote/LibreOffice on this Mac): ' + decks.failed.slice(0, 4).map(escapeHtml).join(', ') + (decks.failed.length > 4 ? '...' : '') + '. Use Refresh slides on them later.');
-    if (r.itemsMissingMedia) lines.push(nf(r.itemsMissingMedia) + ' service items were left out because their file is not on this Mac yet.');
+    if (decks.failed.length) lines.push(nf(decks.failed.length) + ' slide decks could not be prepared yet (a Google Slides deck that is not shared by link, or no PowerPoint/Keynote/LibreOffice on this computer): ' + decks.failed.slice(0, 4).map(escapeHtml).join(', ') + (decks.failed.length > 4 ? '...' : '') + '. Use Refresh slides on them later.');
+    if (r.itemsMissingMedia) lines.push(nf(r.itemsMissingMedia) + ' service items were left out because their file is not on this computer yet.');
     if (r.failed && r.failed.length) lines.push(nf(r.failed.length) + ' files could not be copied: ' + r.failed.slice(0, 5).map(f => escapeHtml(f.name)).join(', '));
     $('wt-report').innerHTML = lines.join('<br>');
     $('wt-status').textContent = '';
@@ -1817,7 +1822,8 @@ function showNotice(n) {
 }
 
 async function initNotices() {
-  window.api.onNotice(showNotice);
+  if (window.api.platform !== 'darwin') $('key-find').textContent = 'Ctrl K';
+  window.api.onNotice((n) => { showNotice(n); window.api.getNotices(); });
   for (const n of await window.api.getNotices()) if (n.level !== 'ok') showNotice(n);
   window.api.onDisplaysChanged(() => refreshDisplayChoices());
 }
@@ -2126,4 +2132,5 @@ function initBackups() {
 
   $('ed-cancel').addEventListener('click', closeEditor);
   $('ed-save').addEventListener('click', saveEditor);
+  window.appReady = true; // the app tests wait for this
 })();
