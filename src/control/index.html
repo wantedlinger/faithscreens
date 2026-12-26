@@ -16,6 +16,8 @@
     </div>
   </header>
 
+  <div id="notices"></div>
+
   <main id="layout">
     <!-- ============ SIDEBAR ============ -->
     <aside id="sidebar">
@@ -30,6 +32,7 @@
         <button class="subtab" data-sub="theme">Theme</button>
         <button class="subtab" data-sub="outputs">Outputs</button>
         <button class="subtab" data-sub="import">Import</button>
+        <button class="subtab" data-sub="backups">Backups</button>
       </div>
 
       <!-- Service -->
@@ -185,6 +188,26 @@
         </div>
       </section>
 
+      <!-- Backups -->
+      <section class="panel" id="panel-backups">
+        <div class="theme-form scroll-list">
+          <div class="settings-head">Backups</div>
+          <div class="hint">FaithScreens backs up your songs, services and settings when it opens, before big changes, and as you work. Copies are kept for 30 days.</div>
+          <div class="panel-actions"><button id="bk-now" class="small primary">Back up now</button></div>
+          <div id="bk-status" class="hint"></div>
+          <div class="settings-head">Second place</div>
+          <div class="hint">Also copies backups and media to a USB drive or a Google Drive, iCloud or Dropbox folder each time the app opens.</div>
+          <div id="bk-folder" class="hint"></div>
+          <div class="panel-actions">
+            <button id="bk-choose" class="small">Choose folder...</button>
+            <button id="bk-clear" class="small">Stop copying</button>
+          </div>
+          <div class="settings-head">Go back to an earlier copy</div>
+          <div id="bk-list"></div>
+          <div class="panel-actions"><button id="bk-from" class="small">Restore from another computer...</button></div>
+        </div>
+      </section>
+
       <!-- Outputs settings -->
       <section class="panel" id="panel-outputs">
         <div class="theme-form scroll-list">
@@ -240,7 +263,7 @@
           </label>
 
           <div class="settings-head">Remote control</div>
-          <div class="hint">Lets a Stream Deck, Bitfocus Companion, or a phone browser trigger the app over HTTP: next/previous slide, blank, black, logo, messages, and timers. No password: enable LAN access only on a trusted church network.</div>
+          <div class="hint">Lets a Stream Deck, Bitfocus Companion, or a phone browser trigger the app over HTTP: next/previous slide, blank, black, logo, messages, and timers. Other devices need the key shown below once network access is on.</div>
           <label class="row"><input type="checkbox" id="remote-enabled"> Enable remote control API</label>
           <label class="row"><input type="checkbox" id="remote-lan"> Allow other devices on the network (LAN)</label>
           <label>Port

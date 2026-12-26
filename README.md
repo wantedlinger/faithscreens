@@ -41,7 +41,7 @@ npm start
 - **Clear to Logo**: press Logo (or L) and the main screen and stream show your church logo letterboxed on black - the classic pre-service / "be right back" screen. Pick the image once in Settings > Outputs. The stage display keeps showing lyrics with a LOGO badge.
 - **Watermark**: a small persistent logo overlay in any corner of the main screen and/or the stream, set per output in Settings > Outputs.
 - **Loop**: turn on Loop with a per-slide seconds value and the current deck auto-advances and wraps around - made for pre-service announcement loops (pairs perfectly with an imported slides deck).
-- **Remote control API**: enable in Settings > Outputs and any Stream Deck, Bitfocus Companion, or phone browser can drive the app over HTTP: `/v1/next`, `/v1/previous`, `/v1/blank`, `/v1/black`, `/v1/clear`, `/v1/logo`, `/v1/message?text=...&main=1&stage=1&stream=0`, `/v1/message/clear`, `/v1/timer/countdown?minutes=5`, `/v1/timer/elapsed`, `/v1/timer/clear`, and `/v1/status` (JSON of the live state). Localhost by default; tick "Allow other devices" for LAN control (no password - trusted networks only). In Companion or a Stream Deck "Website" action, point a button at e.g. `http://<booth-mac-ip>:7777/v1/next`.
+- **Remote control API**: enable in Settings > Outputs and any Stream Deck, Bitfocus Companion, or phone browser can drive the app over HTTP: `/v1/next`, `/v1/previous`, `/v1/blank`, `/v1/black`, `/v1/clear`, `/v1/logo`, `/v1/message?text=...&main=1&stage=1&stream=0`, `/v1/message/clear`, `/v1/timer/countdown?minutes=5`, `/v1/timer/elapsed`, `/v1/timer/clear`, and `/v1/status` (JSON of the live state). Localhost by default; tick "Allow other devices" for LAN control. Other devices must add the key shown in Settings, so in Companion or a Stream Deck "Website" action point a button at e.g. `http://<booth-mac-ip>:7777/v1/next?key=<your key>`. Web pages open on the same computer are refused.
 
 ## Live controls
 
@@ -86,7 +86,20 @@ Three things reset on purpose every launch: whatever was live on screen (the app
 
 Pinned outputs reopen on their own display at launch. If macOS renumbers the displays after a reboot or a cable swap, the pin is matched by the display's name and size instead of its number and then repairs itself, and Settings > Outputs says where each output will actually open. A display that is pinned but unplugged says "not connected" rather than quietly reverting to Auto.
 
-Saves are atomic and keep one previous copy (`*.bak`), so a power cut during a save cannot leave a half-written library or service file: the app falls back to the previous copy on the next launch.
+## Backups
+
+FaithScreens makes a dated backup of songs, services and settings when it opens, before imports, deletions and restores, and while you work. Copies are kept for 30 days in **Settings > Backups**, where one click goes back to any of them. The state before a restore is backed up too, so a restore can be undone.
+
+- **Second place**: pick a USB drive or a Google Drive, iCloud or Dropbox folder and FaithScreens copies its backups and media there each time it opens. API keys are left out of that copy. A new computer can bring everything over with **Restore from another computer**.
+- **Damaged files**: saves are atomic. If a file is still damaged somehow, the app falls back to the previous save, then to the newest good backup, and tells you. The damaged file is kept.
+- **Deleted media** goes to the `deleted-media` folder for 30 days.
+
+## On Sunday
+
+- The computer and its screens stay awake while any output is open.
+- If a projector is unplugged, its window closes instead of covering the operator's screen, and it comes back when the projector does.
+- If the operator window crashes, the audience screens keep showing the current slide while it reloads and returns to that slide.
+- Closing the operator window asks first while screens are on, and only one copy of the app can run at a time.
 
 ## Where your data lives
 
