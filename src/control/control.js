@@ -83,6 +83,11 @@ function buildState() {
 function pushState() {
   const state = buildState();
   window.api.sendOutputState(state);
+  window.api.saveSession({
+    deck, liveIndex, mode, prevMode, currentMedia, activeMessage, activeTimer, outputsEnabled,
+    songId: currentSong && currentSong.id, currentServiceId, selectedServiceItemId, currentArrangement,
+    title: $('deck-title').textContent, sub: $('deck-sub').textContent
+  });
   renderPreview(state);
   renderSlideGridLiveMarkers();
   $('btn-hide-text').classList.toggle('live-on', mode === 'blank');
@@ -454,6 +459,14 @@ async function bibleGo() {
 
 // ---------- Media / backgrounds ----------
 
+// Where a media file is used, so nobody removes one a service still needs.
+function mediaUsers(item) {
+  const used = [];
+  for (const s of servicesDoc.services) if (s.items.some(i => i.type === 'media' && i.url === item.url)) used.push(s.name);
+  for (const s of library.songs) if (s.background && s.background.url === item.url) used.push(s.title);
+  return used;
+}
+
 async function renderMedia() {
   const items = await window.api.listMedia();
   const grid = $('media-grid');
@@ -490,6 +503,10 @@ async function renderMedia() {
     });
     tile.querySelector('.play').addEventListener('click', () => playMedia(item));
     tile.querySelector('.del').addEventListener('click', async () => {
+      const users = mediaUsers(item);
+      if (!confirm('Remove "' + item.name + '"?' + (users.length
+        ? '\n\nIt is used in: ' + users.slice(0, 6).join(', ') + (users.length > 6 ? ' and ' + (users.length - 6) + ' more' : '') + '.'
+        : ''))) return;
       await window.api.deleteMedia(item.name);
       if (settings.theme.background && settings.theme.background.value === item.name) {
         settings = await window.api.setSettings({ theme: { background: { type: 'color', value: '#000000' } } });
@@ -554,9 +571,12 @@ function initThemeForm() {
 
 // ---------- Outputs settings panel ----------
 
-async function initOutputsPanel() {
-  // Display assignment selects
-  const displays = await window.api.listDisplays();
+let displayChoices = [];
+
+// Fill the display menus; runs again whenever a screen is plugged in or out.
+async function refreshDisplayChoices() {
+  settings = await window.api.getSettings();
+  const displays = displayChoices = await window.api.listDisplays();
   for (const key of ['main', 'stage', 'stream']) {
     const sel = $('disp-' + key);
     sel.innerHTML = '';
@@ -576,8 +596,15 @@ async function initOutputsPanel() {
       addOpt(saved, 'Saved display' + (meta ? ' (' + meta.width + '×' + meta.height + ')' : '') + ' - not connected');
     }
     sel.value = saved;
-    sel.addEventListener('change', async (e) => {
-      const chosen = displays.find(d => d.id === e.target.value);
+  }
+  renderDisplayStatus();
+}
+
+async function initOutputsPanel() {
+  await refreshDisplayChoices();
+  for (const key of ['main', 'stage', 'stream']) {
+    $('disp-' + key).addEventListener('change', async (e) => {
+      const chosen = displayChoices.find(d => d.id === e.target.value);
       settings = await window.api.setSettings({
         displays: { [key]: e.target.value },
         displayMeta: chosen ? { [key]: chosen.meta } : {}
@@ -588,7 +615,6 @@ async function initOutputsPanel() {
     });
   }
   $('btn-identify').addEventListener('click', () => window.api.identifyDisplays());
-  renderDisplayStatus();
 
   // Caption controls (main + stream share the same pattern)
   const wireCaption = (which, selId, customId) => {
@@ -1201,7 +1227,7 @@ function openQuickFind() {
 async function renderSlidesPdf(pdfPath, name, say) {
   const { name: pdfName, data } = await window.api.readSlidesPdf(pdfPath);
   const title = name || pdfName;
-  const pdf = await pdfjsLib.getDocument({ data }).promise;
+  const pdf = await pdfjsLib.getDocument({ data, isEvalSupported: false }).promise;
   const folder = title.replace(/[^a-zA-Z0-9 _-]/g, '') + '-' + Date.now().toString(36);
   const pages = [];
   for (let p = 1; p <= pdf.numPages; p++) {
@@ -1267,7 +1293,10 @@ async function refreshSlidesItem(item) {
     item.pages = pages;
     item.folder = folder;
     await saveServicesDoc();
-    if (oldFolder && oldFolder !== folder) await window.api.removeSlidesFolder(oldFolder);
+    // A copied service shares its deck's pages, so only clear out the old ones
+    // when no other service still shows them.
+    const shared = servicesDoc.services.some(s => s.items.some(i => i.folder === oldFolder));
+    if (oldFolder && oldFolder !== folder && !shared) await window.api.removeSlidesFolder(oldFolder);
     renderServicePanel();
     if (selectedServiceItemId === item.id) await openServiceItem(item);
     svcSay('Refreshed "' + item.name + '" (' + pages.length + ' slides).', 4000);
@@ -1543,6 +1572,7 @@ function activatePanel(id) {
   document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
   $('panel-' + id).classList.add('active');
   if (id === 'media') renderMedia();
+  if (id === 'backups') renderBackups();
 }
 
 function initTabs() {
@@ -1733,6 +1763,115 @@ function escapeHtml(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+// ---------- Notices, backups, crash recovery ----------
+
+function showNotice(n) {
+  const box = $('notices');
+  const el = document.createElement('div');
+  el.className = 'notice ' + n.level;
+  const text = document.createElement('span');
+  text.textContent = n.text;
+  const close = document.createElement('button');
+  close.className = 'small';
+  close.textContent = 'OK';
+  close.addEventListener('click', () => el.remove());
+  el.append(text, close);
+  box.appendChild(el);
+  if (n.level === 'ok') setTimeout(() => el.remove(), 8000);
+}
+
+async function initNotices() {
+  window.api.onNotice(showNotice);
+  for (const n of await window.api.getNotices()) if (n.level !== 'ok') showNotice(n);
+  window.api.onDisplaysChanged(() => refreshDisplayChoices());
+}
+
+// After a crash of this window only: back to the slide that is on screen.
+async function restoreSession() {
+  const s = await window.api.recoverSession();
+  if (!s) return;
+  deck = s.deck || [];
+  liveIndex = s.liveIndex;
+  mode = s.mode;
+  prevMode = s.prevMode;
+  currentMedia = s.currentMedia;
+  activeMessage = s.activeMessage;
+  activeTimer = s.activeTimer;
+  Object.assign(outputsEnabled, s.outputsEnabled);
+  currentSong = library.songs.find(x => x.id === s.songId) || null;
+  if (servicesDoc.services.some(x => x.id === s.currentServiceId)) currentServiceId = s.currentServiceId;
+  selectedServiceItemId = s.selectedServiceItemId;
+  currentArrangement = s.currentArrangement;
+  $('deck-title').textContent = s.title;
+  $('deck-sub').textContent = s.sub;
+  if (activeMessage) $('msg-text').value = activeMessage.text;
+  renderServicePanel();
+  syncPowerChips();
+}
+
+const BACKUP_REASONS = {
+  launch: 'App opened', auto: 'Automatic', manual: 'Made by you', 'before-import': 'Before an import',
+  'before-delete': 'Before deleting a song', 'before-restore': 'Before a restore'
+};
+
+const countOf = (n, word) => (n || 0) + ' ' + word + (n === 1 ? '' : 's');
+
+async function renderBackups() {
+  const { backups, folder, lastCopy } = await window.api.listBackups();
+  $('bk-folder').textContent = folder
+    ? folder + (lastCopy ? ' (last copied ' + new Date(lastCopy).toLocaleString() + ')' : ' (not copied yet)')
+    : 'Not set. If this computer breaks, its backups go with it.';
+  $('bk-clear').style.display = folder ? '' : 'none';
+  const list = $('bk-list');
+  list.innerHTML = '';
+  for (const b of backups) {
+    const row = document.createElement('div');
+    row.className = 'bk-row';
+    const info = document.createElement('div');
+    const when = document.createElement('div');
+    when.textContent = new Date(b.time).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const what = document.createElement('div');
+    what.className = 'hint';
+    what.textContent = (BACKUP_REASONS[b.reason] || 'Backup') + ' · ' + countOf(b.songs, 'song') + ', ' + countOf(b.services, 'service');
+    info.append(when, what);
+    const btn = document.createElement('button');
+    btn.className = 'small';
+    btn.textContent = 'Restore';
+    btn.addEventListener('click', async () => {
+      if (!confirm('Go back to ' + when.textContent + '?\n\nYour songs, services and theme will return to how they were then. What you have now is backed up first, so you can undo this. Do not do this during a service.')) return;
+      const r = await window.api.restoreBackup(b.id);
+      if (r.error) { alert('Restore failed: ' + r.error); return; }
+      location.reload();
+    });
+    row.append(info, btn);
+    list.appendChild(row);
+  }
+  if (!backups.length) list.innerHTML = '<div class="hint">No backups yet.</div>';
+}
+
+function initBackups() {
+  const say = (r) => {
+    $('bk-status').textContent = !r ? '' : r.error ? 'Problem: ' + r.error : 'Copied to the second place (' + r.files + ' new media files).';
+    renderBackups();
+  };
+  $('bk-now').addEventListener('click', async () => {
+    $('bk-status').textContent = 'Backing up...';
+    const r = await window.api.backupNow();
+    say(r.copy);
+    if (!r.copy) $('bk-status').textContent = r.id ? 'Backed up.' : 'Nothing has changed since the last backup.';
+  });
+  $('bk-choose').addEventListener('click', async () => {
+    $('bk-status').textContent = 'Copying...';
+    say(await window.api.chooseBackupFolder());
+  });
+  $('bk-clear').addEventListener('click', async () => { await window.api.clearBackupFolder(); say(null); });
+  $('bk-from').addEventListener('click', async () => {
+    const r = await window.api.restoreFromFolder();
+    if (r.error) alert(r.error);
+    if (r.ok) location.reload();
+  });
+}
+
 // ---------- Boot ----------
 
 (async function boot() {
@@ -1753,8 +1892,11 @@ function escapeHtml(s) {
   initImport();
   initKeyboard();
   await initOutput();
+  await restoreSession();
   renderDeck();
   pushState();
+  initNotices();
+  initBackups();
 
   $('song-search').addEventListener('input', renderSongList);
   $('btn-new-song').addEventListener('click', () => openEditor(null));
@@ -1941,7 +2083,8 @@ function escapeHtml(s) {
   });
   window.api.onRemoteStatus((s) => {
     $('remote-status').textContent = s.running
-      ? 'Running: http://' + (s.host === '0.0.0.0' ? "<this Mac's IP>" : '127.0.0.1') + ':' + s.port + '/v1/next (try it in a browser)'
+      ? 'Running. On this computer: http://127.0.0.1:' + s.port + '/v1/next' +
+        (s.host === '0.0.0.0' ? '. On other devices: http://<this computer\'s IP>:' + s.port + '/v1/next?key=' + s.key : '')
       : 'Remote API problem: ' + (s.error || 'stopped');
   });
 

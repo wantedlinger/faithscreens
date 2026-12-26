@@ -2,12 +2,16 @@
 // Manages the control window, the projector output window, the song library,
 // media files, settings, and the bundled offline Bible data.
 
-const { app, BrowserWindow, ipcMain, dialog, screen, protocol, shell, net } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, screen, protocol, shell, net, powerSaveBlocker } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { execFile } = require('child_process');
 const { parseSongFile } = require('./src/shared/parser');
 const wtImport = require('./wtimport');
+const { createStore } = require('./src/main/storage');
+const { planDisplayChange } = require('./src/main/displays');
+const { newKey, authorize } = require('./src/main/remote-auth');
+const { serveMedia } = require('./src/main/media-protocol');
 
 let controlWin = null;
 let outputWin = null;
@@ -27,37 +31,51 @@ function userDir(...parts) {
 }
 
 function libraryPath() { return path.join(userDir('library'), 'library.json'); }
-function settingsPath() { return path.join(userDir('library'), 'settings.json'); }
 function mediaDir() { return userDir('media'); }
 
-// Falls back to the previous copy if the main file is missing or unreadable,
-// which is what a power cut during a save would leave behind.
-function readJson(file, fallback) {
-  for (const candidate of [file, file + '.bak']) {
-    try {
-      const parsed = JSON.parse(fs.readFileSync(candidate, 'utf8'));
-      if (candidate !== file) {
-        console.warn('Recovered', path.basename(file), 'from the backup copy.');
-        try { fs.copyFileSync(candidate, file); } catch {}
+// Problems the operator should know about, shown in the control window. Kept
+// until that window has loaded, since most of them happen during startup.
+const notices = [];
+function notice(text, level) {
+  const n = { text, level: level || 'warn' };
+  notices.push(n);
+  logLine(n.level, text);
+  notifyControl('app:notice', n);
+}
+
+function logLine(level, text) {
+  try {
+    const file = path.join(userDir('logs'), 'app.log');
+    try { if (fs.statSync(file).size > 1000000) fs.renameSync(file, file + '.old'); } catch {}
+    fs.appendFileSync(file, new Date().toISOString() + ' ' + level + ' ' + text + '\n');
+  } catch {}
+}
+
+const FILE_LABELS = { 'library.json': 'song library', 'services.json': 'services', 'settings.json': 'settings' };
+
+let storeInstance = null;
+function store() {
+  if (!storeInstance) {
+    storeInstance = createStore(app.getPath('userData'), {
+      onRecovered: ({ name, from, time }) => {
+        const what = FILE_LABELS[name];
+        if (!from) notice('The saved ' + what + ' could not be read and no backup was found. The damaged file was kept in the "damaged" folder.', 'error');
+        else notice('The saved ' + what + ' was damaged, so FaithScreens went back to ' +
+          (time ? 'the backup from ' + new Date(time).toLocaleString() : 'the previous save') + '. Check that nothing is missing.');
+      },
+      onError: (action, name, err) => {
+        if (action === 'backup') notice('A backup could not be made: ' + err.message);
+        else notice('Could not ' + action + ' your ' + FILE_LABELS[name] + ': ' + err.message + (action === 'save' ? '. Your last change is NOT saved.' : ''), 'error');
       }
-      return parsed;
-    } catch {}
+    });
   }
-  return fallback;
+  return storeInstance;
 }
 
-// Saves are atomic: the new copy is written beside the old one and swapped in
-// with a rename, so the library and service files can never be left half
-// written if the Mac loses power mid-save.
-function writeJson(file, data) {
-  const tmp = file + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
-  try { if (fs.existsSync(file)) fs.copyFileSync(file, file + '.bak'); } catch {}
-  fs.renameSync(tmp, file);
-}
-
-function getLibrary() { return readJson(libraryPath(), { songs: [] }); }
-function saveLibrary(lib) { writeJson(libraryPath(), lib); }
+function getLibrary() { return store().read('library.json', { songs: [] }); }
+function saveLibrary(lib) { store().write('library.json', lib); }
+function getServices() { return store().read('services.json', { services: [] }); }
+function saveServices(doc) { store().write('services.json', doc); }
 
 const DEFAULT_SETTINGS = {
   theme: {
@@ -95,7 +113,9 @@ const DEFAULT_SETTINGS = {
   // Free key from api.esv.org enables the ESV translation (online).
   esvApiKey: '',
   // Local HTTP remote control (Stream Deck / Bitfocus Companion / phone).
-  remote: { enabled: false, lan: false, port: 7777 },
+  remote: { enabled: false, lan: false, port: 7777, key: '' },
+  // Optional second place for backups (USB drive or a synced folder).
+  backup: { folder: '', lastCopy: 0 },
   // What each output shows beyond the lyrics themselves.
   outputs: {
     main: { caption: 'title', customCaption: '', showNotation: true },
@@ -105,19 +125,20 @@ const DEFAULT_SETTINGS = {
 };
 
 function getSettings() {
-  const s = readJson(settingsPath(), {});
+  const s = store().read('settings.json', {});
   const theme = { ...DEFAULT_SETTINGS.theme, ...(s.theme || {}) };
   theme.stream = { ...DEFAULT_SETTINGS.theme.stream, ...((s.theme || {}).stream || {}) };
   const displays = { ...DEFAULT_SETTINGS.displays, ...(s.displays || {}) };
   const displayMeta = { ...(s.displayMeta || {}) };
   const remote = { ...DEFAULT_SETTINGS.remote, ...(s.remote || {}) };
+  const backup = { ...DEFAULT_SETTINGS.backup, ...(s.backup || {}) };
   const so = s.outputs || {};
   const outputs = {
     main: { ...DEFAULT_SETTINGS.outputs.main, ...(so.main || {}) },
     stage: { ...DEFAULT_SETTINGS.outputs.stage, ...(so.stage || {}) },
     stream: { ...DEFAULT_SETTINGS.outputs.stream, ...(so.stream || {}) }
   };
-  return { ...DEFAULT_SETTINGS, ...s, theme, displays, displayMeta, remote, outputs };
+  return { ...DEFAULT_SETTINGS, ...s, theme, displays, displayMeta, remote, backup, outputs };
 }
 
 // ---------- Windows ----------
@@ -128,6 +149,22 @@ const SCREENSHOT_MODE = !!process.env.WT_SCREENSHOT;
 if (SCREENSHOT_MODE) {
   app.setPath('userData', path.join(require('os').tmpdir(), 'faithscreens-test-data'));
 }
+
+// Only one copy may run: two would overwrite each other's saves. Opening the
+// app again brings the running copy forward instead.
+const isFirstCopy = SCREENSHOT_MODE || app.requestSingleInstanceLock();
+if (!isFirstCopy) app.exit(0);
+app.on('second-instance', () => {
+  if (!controlWin) return;
+  if (controlWin.isMinimized()) controlWin.restore();
+  controlWin.focus();
+});
+
+process.on('uncaughtException', (err) => {
+  notice('Something went wrong: ' + err.message, 'error');
+  logLine('error', String(err.stack));
+});
+process.on('unhandledRejection', (err) => logLine('error', 'Unhandled: ' + String((err && err.stack) || err)));
 
 // One-time migration: this app was branded "WT Presenter" before becoming
 // FaithScreens, and userData follows the product name. Carry the existing
@@ -200,6 +237,89 @@ function seedLibraryIfEmpty() {
   } catch {}
 }
 
+let quitConfirmed = false;
+let lastSession = null;     // what the operator window had open, for recovery
+let recoverSession = null;  // set only after a crash
+
+// Stop after three crashes in a minute rather than reload forever.
+const crashes = {};
+function reloadAllowed(which) {
+  const t = Date.now();
+  crashes[which] = (crashes[which] || []).filter(x => t - x < 60000).concat(t);
+  if (crashes[which].length <= 3) return true;
+  notice('The ' + which + ' window keeps stopping. Quit and reopen FaithScreens.', 'error');
+  return false;
+}
+
+// Shared by all three outputs: where it is, staying awake, crash recovery.
+const placed = { main: null, stage: null, stream: null };
+const waiting = new Set(); // outputs whose screen was unplugged while showing
+let awakeId = null;
+
+function trackOutput(which, win, displayId) {
+  placed[which] = displayId == null ? null : displayId;
+  waiting.delete(which);
+  updateAwake();
+  win.webContents.on('render-process-gone', (e, details) => {
+    if (details.reason === 'clean-exit' || win.isDestroyed()) return;
+    logLine('error', which + ' output stopped: ' + details.reason);
+    if (reloadAllowed(which)) win.webContents.reload(); // did-finish-load resends the slide
+  });
+  win.on('closed', () => { placed[which] = null; updateAwake(); });
+}
+
+// While any output is open, the computer and its screens must not sleep.
+function updateAwake() {
+  const on = [outputWin, stageWin, streamWin].some(w => w && !w.isDestroyed());
+  if (on && awakeId == null) awakeId = powerSaveBlocker.start('prevent-display-sleep');
+  if (!on && awakeId != null) { powerSaveBlocker.stop(awakeId); awakeId = null; }
+}
+
+const OUTPUT_NAMES = { main: 'main screen', stage: 'stage display', stream: 'stream' };
+const outputWindow = (which) => ({ main: outputWin, stage: stageWin, stream: streamWin })[which];
+
+// The display an output would fill right now, or null for a plain window.
+function targetDisplay(which) {
+  const r = resolveDisplay(getSettings().displays[which], which);
+  if (r.mode === 'display') return r.display.id;
+  if (r.mode !== 'auto' || r.missing || which === 'stream') return null;
+  const primary = screen.getPrimaryDisplay().id;
+  const taken = Object.keys(placed).filter(k => k !== which).map(k => placed[k]);
+  const free = screen.getAllDisplays().find(d => d.id !== primary && !taken.includes(d.id));
+  return free ? free.id : null;
+}
+
+// A screen was unplugged or plugged in. Without this, the system would move
+// the lyrics window on top of the operator's own screen.
+let displayTimer = null;
+function onDisplaysChanged() {
+  clearTimeout(displayTimer);
+  displayTimer = setTimeout(() => {
+    const plan = planDisplayChange({
+      displayIds: screen.getAllDisplays().map(d => d.id), placed, waiting, target: targetDisplay
+    });
+    for (const which of plan.close) {
+      const win = outputWindow(which);
+      if (!win) continue;
+      waiting.add(which);
+      suppressCloseNotify[which] = true;
+      win.close();
+      notice('The ' + OUTPUT_NAMES[which] + ' was disconnected. It will come back by itself when it is plugged in again.');
+    }
+    for (const which of plan.open) {
+      openOutput(which);
+      notice('The ' + OUTPUT_NAMES[which] + ' is connected again.', 'ok');
+    }
+    notifyControl('displays:changed', null);
+  }, 800);
+}
+
+function openOutput(which) {
+  if (which === 'main') openOutputWindow();
+  if (which === 'stage') openStageWindow();
+  if (which === 'stream') openStreamWindow();
+}
+
 function createControlWindow() {
   controlWin = new BrowserWindow({
     width: 1440,
@@ -216,6 +336,38 @@ function createControlWindow() {
     }
   });
   controlWin.loadFile(path.join(__dirname, 'src', 'control', 'index.html'));
+  // Closing this window takes the projector down with it, so ask first.
+  controlWin.on('close', (e) => {
+    if (SCREENSHOT_MODE || quitConfirmed || !(outputWin || streamWin || stageWin)) return;
+    const choice = dialog.showMessageBoxSync(controlWin, {
+      type: 'warning',
+      buttons: ['Keep running', 'Quit'],
+      defaultId: 0,
+      cancelId: 0,
+      message: 'Quit FaithScreens?',
+      detail: 'The screens are still on. Quitting turns off the main screen, stage display and stream.'
+    });
+    if (choice === 0) e.preventDefault(); else quitConfirmed = true;
+  });
+  // If this window crashes, the audience screens keep showing what they were
+  // showing while it reloads and picks up where it was.
+  controlWin.webContents.on('render-process-gone', (e, details) => {
+    if (details.reason === 'clean-exit') return;
+    recoverSession = lastSession;
+    logLine('error', 'Operator window stopped: ' + details.reason);
+    notice('This window stopped working and was reopened. The screens kept showing the current slide.');
+    if (!reloadAllowed('control')) return;
+    controlWin.webContents.reload();
+  });
+  controlWin.on('unresponsive', () => {
+    if (SCREENSHOT_MODE) return;
+    const choice = dialog.showMessageBoxSync({
+      type: 'warning', buttons: ['Wait', 'Reload'], defaultId: 0, cancelId: 0,
+      message: 'The operator window is not responding.',
+      detail: 'Reloading keeps the current slide on screen.'
+    });
+    if (choice === 1) controlWin.webContents.forcefullyCrashRenderer();
+  });
   controlWin.on('closed', () => {
     controlWin = null;
     if (outputWin) outputWin.close();
@@ -266,7 +418,7 @@ function resolveDisplay(pref, which) {
       const current = getSettings();
       current.displays[which] = String(d.id);
       current.displayMeta[which] = displayFingerprint(d);
-      writeJson(settingsPath(), current);
+      store().write('settings.json', current);
     } catch {}
   }
   return { mode: 'display', display: d, rematched };
@@ -310,6 +462,7 @@ function openOutputWindow() {
 
   outputWin = new BrowserWindow(opts);
   outputDisplayId = external ? external.id : null;
+  trackOutput('main', outputWin, external && external.id);
   if (external) outputWin.setFullScreen(true);
   outputWin.loadFile(path.join(__dirname, 'src', 'output', 'output.html'));
   outputWin.on('closed', () => {
@@ -349,6 +502,7 @@ function openStreamWindow() {
     opts.frame = false;
   }
   streamWin = new BrowserWindow(opts);
+  trackOutput('stream', streamWin, r.mode === 'display' ? r.display.id : null);
   if (r.mode === 'display') streamWin.setFullScreen(true);
   else streamWin.setAspectRatio(16 / 9);
   streamWin.loadFile(path.join(__dirname, 'src', 'output', 'stream.html'));
@@ -398,6 +552,7 @@ function openStageWindow() {
   }
 
   stageWin = new BrowserWindow(opts);
+  trackOutput('stage', stageWin, free && free.id);
   if (free) stageWin.setFullScreen(true);
   stageWin.loadFile(path.join(__dirname, 'src', 'output', 'stage.html'));
   stageWin.on('closed', () => {
@@ -417,28 +572,34 @@ function notifyControl(channel, payload) {
 
 // ---------- App lifecycle ----------
 
+protocol.registerSchemesAsPrivileged([{ scheme: 'wtmedia', privileges: { stream: true } }]);
+
 app.whenReady().then(() => {
+  if (!isFirstCopy) return;
   // Serve imported media files to the renderers via wtmedia://<file> or
   // wtmedia://<slides-folder>/<page>. Resolved paths must stay inside the
   // media directory.
-  protocol.registerFileProtocol('wtmedia', (request, callback) => {
-    const name = decodeURIComponent(request.url.replace('wtmedia://', '')).replace(/^\/+/, '');
-    const base = mediaDir();
-    const resolved = path.normalize(path.join(base, name));
-    if (!resolved.startsWith(base + path.sep) && resolved !== base) {
-      callback({ error: -6 }); // FILE_NOT_FOUND
-      return;
-    }
-    callback({ path: resolved });
-  });
+  protocol.handle('wtmedia', (request) => serveMedia(request, mediaDir()));
   migrateOldUserData();
+  // If the saved files are there but cannot be opened, stop here. Starting
+  // with an empty library would save over the real one.
+  try { getLibrary(); getServices(); getSettings(); } catch (err) {
+    dialog.showErrorBox('FaithScreens cannot open your library',
+      err.message + '\n\nNothing has been changed. Check that this folder can be opened:\n' + app.getPath('userData'));
+    app.exit(1);
+    return;
+  }
   seedLibraryIfEmpty();
   if (SCREENSHOT_MODE && process.env.WT_TEST_ESV) {
     fs.copyFileSync(process.env.WT_TEST_ESV, path.join(userDir('bibles'), 'esv.json'));
   }
+  try { store().backup('launch'); store().prune(); } catch (err) { notice('A backup could not be made: ' + err.message); }
+  screen.on('display-added', onDisplaysChanged);
+  screen.on('display-removed', onDisplaysChanged);
   createControlWindow();
+  if (!SCREENSHOT_MODE) setTimeout(copyToSecondPlace, 20000);
   applyRemoteServer(getSettings().remote);
-  if (SCREENSHOT_MODE) runScreenshotMode();
+  if (SCREENSHOT_MODE) (process.env.WT_TEST === 'safety' ? runSafetyTest : runScreenshotMode)();
 
   // Outputs pinned to a specific display open on their display at launch,
   // showing the default background until something goes live.
@@ -476,6 +637,7 @@ ipcMain.handle('library:saveSong', (e, song) => {
 });
 
 ipcMain.handle('library:deleteSong', (e, id) => {
+  store().backup('before-delete');
   const lib = getLibrary();
   lib.songs = lib.songs.filter(s => s.id !== id);
   saveLibrary(lib);
@@ -493,6 +655,7 @@ ipcMain.handle('library:importDialog', async () => {
   });
   if (res.canceled || res.filePaths.length === 0) return { imported: 0, failed: [] };
 
+  store().backup('before-import');
   const lib = getLibrary();
   let imported = 0;
   const failed = [];
@@ -531,9 +694,7 @@ ipcMain.handle('media:importDialog', async () => {
   if (res.canceled) return [];
   const added = [];
   for (const fp of res.filePaths) {
-    const dest = path.join(mediaDir(), path.basename(fp));
-    fs.copyFileSync(fp, dest);
-    added.push(path.basename(fp));
+    added.push(store().importMedia(fp));
   }
   return added;
 });
@@ -547,8 +708,7 @@ ipcMain.handle('media:list', () => {
 });
 
 ipcMain.handle('media:delete', (e, name) => {
-  try { fs.unlinkSync(path.join(mediaDir(), path.basename(name))); } catch {}
-  return true;
+  return !!store().binMedia(path.basename(name)); // recoverable for 30 days
 });
 
 // ---------- IPC: settings ----------
@@ -568,10 +728,93 @@ ipcMain.handle('settings:set', (e, patch) => {
     stage: { ...current.outputs.stage, ...(po.stage || {}) },
     stream: { ...current.outputs.stream, ...(po.stream || {}) }
   };
-  const next = { ...current, ...patch, theme, displays, displayMeta, remote, outputs };
-  writeJson(settingsPath(), next);
+  if (remote.enabled && !remote.key) remote.key = newKey();
+  const backup = { ...current.backup, ...(patch.backup || {}) };
+  const next = { ...current, ...patch, theme, displays, displayMeta, remote, backup, outputs };
+  store().write('settings.json', next);
   applyRemoteServer(next.remote);
   return next;
+});
+
+// ---------- IPC: backups ----------
+
+let copying = false;
+async function copyToSecondPlace() {
+  const { folder } = getSettings().backup;
+  if (!folder || copying) return null;
+  copying = true;
+  try {
+    const r = await store().mirror(folder, require('os').hostname().replace(/\.local$/, ''));
+    const s = getSettings();
+    s.backup.lastCopy = Date.now();
+    store().write('settings.json', s);
+    return r;
+  } catch (err) {
+    notice('The second backup did not finish: ' + err.message);
+    return { error: err.message };
+  } finally {
+    copying = false;
+  }
+}
+
+ipcMain.handle('backup:list', () => ({ backups: store().list(), ...getSettings().backup }));
+
+ipcMain.handle('backup:now', async () => {
+  const id = store().backup('manual');
+  const copy = await copyToSecondPlace();
+  return { id, copy };
+});
+
+ipcMain.handle('backup:chooseFolder', async () => {
+  const res = await dialog.showOpenDialog(controlWin, {
+    title: 'Choose a second place for backups',
+    message: 'A USB drive, or a folder that Google Drive, iCloud or Dropbox keeps in sync.',
+    properties: ['openDirectory', 'createDirectory']
+  });
+  if (res.canceled || !res.filePaths.length) return null;
+  const s = getSettings();
+  s.backup = { folder: res.filePaths[0], lastCopy: 0 };
+  store().write('settings.json', s);
+  return copyToSecondPlace();
+});
+
+ipcMain.handle('backup:clearFolder', () => {
+  const s = getSettings();
+  s.backup = { folder: '', lastCopy: 0 };
+  store().write('settings.json', s);
+});
+
+ipcMain.handle('backup:restore', (e, id) => {
+  try {
+    store().restore(id);
+    applyRemoteServer(getSettings().remote);
+    return { ok: true };
+  } catch (err) { return { error: err.message }; }
+});
+
+// Bring everything over from another computer's backup folder.
+ipcMain.handle('backup:restoreFromFolder', async () => {
+  const res = await dialog.showOpenDialog(controlWin, {
+    title: 'Choose a computer inside "FaithScreens Backup"',
+    message: 'Open the "FaithScreens Backup" folder and pick the folder named after the computer.',
+    properties: ['openDirectory']
+  });
+  if (res.canceled || !res.filePaths.length) return { canceled: true };
+  const base = res.filePaths[0];
+  const backupsDir = path.join(base, 'backups');
+  const newest = store().list(backupsDir)[0];
+  if (!newest) return { error: 'No FaithScreens backups were found in that folder.' };
+  const go = await dialog.showMessageBox(controlWin, {
+    type: 'question', buttons: ['Cancel', 'Restore'], defaultId: 0, cancelId: 0,
+    message: 'Replace the songs and services on this computer?',
+    detail: 'With the backup from ' + new Date(newest.time).toLocaleString() + ' (' + (newest.songs || 0) + ' song' + (newest.songs === 1 ? '' : 's') + ', ' +
+      (newest.services || 0) + ' service' + (newest.services === 1 ? '' : 's') + '). What is here now is backed up first, so you can go back.'
+  });
+  if (go.response !== 1) return { canceled: true };
+  try {
+    store().restore(newest.id, { backupsDir, mediaDir: path.join(base, 'media') });
+    return { ok: true };
+  } catch (err) { return { error: err.message }; }
 });
 
 // ---------- IPC: Bible ----------
@@ -647,6 +890,7 @@ ipcMain.handle('output:isOpen', () => ({ main: !!outputWin, stream: !!streamWin,
 // switched back on after its window was closed).
 ipcMain.handle('output:open', (e, which) => {
   if (SCREENSHOT_MODE) return true; // the test harness manages its own windows
+  waiting.delete(which);
   if (which === 'main' && !outputWin) openOutputWindow();
   if (which === 'stream' && !streamWin) openStreamWindow();
   if (which === 'stage' && !stageWin) openStageWindow();
@@ -659,10 +903,14 @@ function maybeAutoOpen(state) {
   if (SCREENSHOT_MODE) return;
   if (!state || (state.mode !== 'slide' && state.mode !== 'media')) return;
   const en = state.outputs || {};
-  if (en.main !== false && !outputWin) openOutputWindow();
-  if (en.stage !== false && !stageWin) openStageWindow();
-  if (en.stream !== false && !streamWin) openStreamWindow();
+  if (en.main !== false && !outputWin && !waiting.has('main')) openOutputWindow();
+  if (en.stage !== false && !stageWin && !waiting.has('stage')) openStageWindow();
+  if (en.stream !== false && !streamWin && !waiting.has('stream')) openStreamWindow();
 }
+
+ipcMain.on('session:save', (e, session) => { lastSession = session; });
+ipcMain.handle('session:recover', () => { const s = recoverSession; recoverSession = null; return s; });
+ipcMain.handle('app:notices', () => notices.slice());
 
 ipcMain.on('output:state', (e, state) => {
   lastOutputState = state;
@@ -739,9 +987,9 @@ ipcMain.handle('output:reopen', (e, which) => {
   const win = get();
   if (win) {
     suppressCloseNotify[which] = true;
+    win.once('closed', () => setTimeout(open, 100));
     win.close();
-    setTimeout(open, 250);
-  }
+  } else if (waiting.has(which)) open();
   return true;
 });
 
@@ -763,9 +1011,16 @@ function handleRemoteRequest(req, res) {
   const u = new URL(req.url, 'http://localhost');
   const p = u.searchParams;
   const send = (code, obj) => {
-    res.writeHead(code, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+    res.writeHead(code, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(obj));
   };
+  const allowed = authorize({
+    address: req.socket.remoteAddress,
+    headers: req.headers,
+    key: p.get('key') || req.headers['x-faithscreens-key'],
+    expected: getSettings().remote.key
+  });
+  if (!allowed) { send(403, { ok: false, error: 'Add ?key= with the key from Settings > Outputs > Remote control' }); return; }
   const routes = {
     '/v1/next': () => remoteDispatch('next'),
     '/v1/previous': () => remoteDispatch('previous'),
@@ -807,6 +1062,11 @@ function applyRemoteServer(remote) {
     remoteServer = null;
   }
   if (!remote || !remote.enabled) return;
+  if (!remote.key) { // turned on before keys existed
+    const s = getSettings();
+    s.remote.key = newKey();
+    store().write('settings.json', s);
+  }
   remoteServer = http.createServer(handleRemoteRequest);
   remoteServer.on('error', (err) => {
     notifyControl('remote:status', { running: false, error: err.message });
@@ -814,7 +1074,7 @@ function applyRemoteServer(remote) {
   });
   const host = remote.lan ? '0.0.0.0' : '127.0.0.1';
   remoteServer.listen(remote.port || 7777, host, () => {
-    notifyControl('remote:status', { running: true, host, port: remote.port || 7777 });
+    notifyControl('remote:status', { running: true, host, port: remote.port || 7777, key: getSettings().remote.key });
   });
 }
 
@@ -846,10 +1106,7 @@ ipcMain.handle('slides:removeFolder', (e, folder) => {
     const safe = String(folder).replace(/[^a-zA-Z0-9 _.-]/g, '');
     if (!safe) return false;
     const dir = path.join(mediaDir(), safe);
-    if (dir.startsWith(mediaDir() + path.sep) && fs.existsSync(dir)) {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-    return true;
+    return dir.startsWith(mediaDir() + path.sep) && !!store().binMedia(safe);
   } catch {
     return false;
   }
@@ -857,12 +1114,10 @@ ipcMain.handle('slides:removeFolder', (e, folder) => {
 
 // ---------- IPC: services ----------
 
-function servicesPath() { return path.join(userDir('library'), 'services.json'); }
-
-ipcMain.handle('services:get', () => readJson(servicesPath(), { services: [] }));
+ipcMain.handle('services:get', () => getServices());
 
 ipcMain.handle('services:save', (e, doc) => {
-  writeJson(servicesPath(), doc || { services: [] });
+  saveServices(doc);
   return true;
 });
 
@@ -916,7 +1171,7 @@ function wtPlan(opts) {
     accountId: wtStore.accountId,
     since: (opts && opts.since) || '',
     library: getLibrary(),
-    services: readJson(servicesPath(), { services: [] }),
+    services: getServices(),
     mediaDir: mediaDir()
   });
 }
@@ -929,12 +1184,13 @@ ipcMain.handle('wt:preview', (e, opts) => {
 ipcMain.handle('wt:import', async (e, opts) => {
   if (!wtStore) return { error: 'Find the WorshipTools data first.' };
   try {
+    store().backup('before-import');
     return await wtImport.applyPlan(wtPlan(opts), {
       mediaDir: mediaDir(),
       getLibrary,
       saveLibrary,
-      getServices: () => readJson(servicesPath(), { services: [] }),
-      saveServices: (doc) => writeJson(servicesPath(), doc),
+      getServices,
+      saveServices,
       progress: (msg) => notifyControl('wt:progress', msg)
     });
   } catch (err) {
@@ -1164,6 +1420,78 @@ async function runWtImportTest(outDir, snap, wait) {
   await until(`!document.getElementById('wt-status').textContent.startsWith('Reading')`, 120000);
   result.secondPreview = await js(`document.getElementById('wt-stats').innerText`);
   fs.writeFileSync(path.join(outDir, 'wt-import-test.json'), JSON.stringify(result, null, 2));
+}
+
+// ---------- Dev: crash, unplug and remote-access test (WT_TEST=safety) ----------
+
+async function runSafetyTest() {
+  const outDir = process.env.WT_SCREENSHOT;
+  fs.mkdirSync(outDir, { recursive: true });
+  const wait = (ms) => new Promise(r => setTimeout(r, ms));
+  const js = (win, code) => win.webContents.executeJavaScript(code);
+  const until = async (fn, ms) => { const end = Date.now() + ms; while (Date.now() < end) { try { if (await fn()) return true; } catch {} await wait(100); } return false; };
+  const r = {};
+  try {
+    await until(() => js(controlWin, `document.querySelectorAll('.song-item').length > 0`), 15000);
+    outputWin = new BrowserWindow({ width: 1280, height: 720, show: false,
+      webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false } });
+    trackOutput('main', outputWin, null);
+    outputWin.on('closed', () => { outputWin = null; });
+    outputWin.webContents.on('did-finish-load', () => outputWin.webContents.send('render', lastOutputState));
+    outputWin.loadFile(path.join(__dirname, 'src', 'output', 'output.html'));
+    r.staysAwake = awakeId != null && powerSaveBlocker.isStarted(awakeId);
+    await js(controlWin, `(async () => {
+      svcNew(); svcAddItem({ type: 'song', songId: library.songs[1].id, title: library.songs[1].title });
+      await openServiceItem(currentService().items[0]); goLive(1); })()`);
+    const onScreen = () => js(outputWin, `document.getElementById('text-layer').classList.contains('hidden') ? '' : document.getElementById('slide-text').innerText`);
+    await until(onScreen, 5000);
+    const before = await onScreen();
+
+    // Operator window crashes: the audience must not notice.
+    controlWin.webContents.forcefullyCrashRenderer();
+    await wait(300);
+    r.audienceKeptDuringCrash = !!before && (await onScreen()) === before;
+    await until(() => js(controlWin, `document.querySelectorAll('.notice').length > 0`), 15000);
+    await wait(500);
+    r.audienceKeptAfterReload = (await onScreen()) === before;
+    r.operatorBackOnSlide = await js(controlWin, `liveIndex === 1 && mode === 'slide' && !!selectedServiceItemId`);
+    await js(controlWin, `nextSlide()`);
+    await wait(700);
+    r.nextStillWorks = !!(await onScreen()) && (await onScreen()) !== before;
+    fs.writeFileSync(path.join(outDir, 'safety-recovered.png'), (await controlWin.webContents.capturePage()).toPNG());
+
+    // Projector window crashes: it reloads onto the same slide.
+    const live = await onScreen();
+    outputWin.webContents.forcefullyCrashRenderer();
+    await wait(300);
+    r.projectorRecovered = await until(async () => (await onScreen()) === live, 8000);
+
+    // Remote control.
+    await js(controlWin, `window.api.setSettings({ remote: { enabled: true, lan: false, port: 7798 } })`);
+    await wait(500);
+    const hit = (p, headers) => new Promise(res => http.get({ host: '127.0.0.1', port: 7798, path: p, headers }, x => { x.resume(); res(x.statusCode); }).on('error', e => res(e.message)));
+    r.remoteLocal = await hit('/v1/status');
+    r.remoteFromWebPage = await hit('/v1/black', { 'Sec-Fetch-Site': 'cross-site' });
+
+    // Backups screen, and undoing a mistake through it.
+    await js(controlWin, `(async () => { await window.api.backupNow(); servicesDoc.services = []; await saveServicesDoc(); })()`);
+    const emptied = getServices().services.length;
+    await js(controlWin, `document.querySelector('[data-tab="settings"]').click(); document.querySelector('[data-sub="backups"]').click();`);
+    await wait(500);
+    fs.writeFileSync(path.join(outDir, 'safety-backups.png'), (await controlWin.webContents.capturePage()).toPNG());
+    const good = store().list().find(b => b.reason === 'manual');
+    await js(controlWin, `window.api.restoreBackup(${JSON.stringify(good.id)})`);
+    r.restoredThroughApp = emptied === 0 && getServices().services.length === 1;
+
+    // Projector unplugged: its window closes instead of covering the operator.
+    placed.main = 999000111;
+    onDisplaysChanged();
+    r.unpluggedOutputClosed = await until(() => !outputWin && waiting.has('main'), 4000);
+    r.sleepAllowedAgain = awakeId == null;
+    r.powerChipStaysOn = await js(controlWin, `outputsEnabled.main === true`);
+  } catch (err) { r.error = String(err.stack || err); }
+  fs.writeFileSync(path.join(outDir, 'safety-test.json'), JSON.stringify(r, null, 2));
+  app.exit(0);
 }
 
 // ---------- Dev: headless UI screenshots (WT_SCREENSHOT=<outdir>) ----------

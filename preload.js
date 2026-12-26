@@ -53,6 +53,19 @@ contextBridge.exposeInMainWorld('api', {
   wtImport: (opts) => ipcRenderer.invoke('wt:import', opts),
   onWtProgress: (cb) => ipcRenderer.on('wt:progress', (e, msg) => cb(msg)),
 
+  // Backups, notices and crash recovery
+  listBackups: () => ipcRenderer.invoke('backup:list'),
+  backupNow: () => ipcRenderer.invoke('backup:now'),
+  chooseBackupFolder: () => ipcRenderer.invoke('backup:chooseFolder'),
+  clearBackupFolder: () => ipcRenderer.invoke('backup:clearFolder'),
+  restoreBackup: (id) => ipcRenderer.invoke('backup:restore', id),
+  restoreFromFolder: () => ipcRenderer.invoke('backup:restoreFromFolder'),
+  saveSession: (s) => ipcRenderer.send('session:save', s),
+  recoverSession: () => ipcRenderer.invoke('session:recover'),
+  getNotices: () => ipcRenderer.invoke('app:notices'),
+  onNotice: (cb) => ipcRenderer.on('app:notice', (e, n) => cb(n)),
+  onDisplaysChanged: (cb) => ipcRenderer.on('displays:changed', () => cb()),
+
   // Events (control window)
   onOutputStatus: (cb) => ipcRenderer.on('output:status', (e, data) => cb(data)),
   onRemoteCommand: (cb) => ipcRenderer.on('remote:command', (e, data) => cb(data)),
