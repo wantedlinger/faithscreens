@@ -970,7 +970,8 @@ function maybeAutoOpen(state) {
 
 ipcMain.on('session:save', (e, session) => { lastSession = session; });
 ipcMain.handle('session:recover', () => { const s = recoverSession; recoverSession = null; return s; });
-ipcMain.handle('app:notices', () => notices.slice());
+// Hands over anything not shown yet; each notice appears once.
+ipcMain.handle('app:notices', () => notices.splice(0));
 
 ipcMain.on('output:state', (e, state) => {
   lastOutputState = state;

@@ -1823,7 +1823,7 @@ function showNotice(n) {
 
 async function initNotices() {
   if (window.api.platform !== 'darwin') $('key-find').textContent = 'Ctrl K';
-  window.api.onNotice(showNotice);
+  window.api.onNotice((n) => { showNotice(n); window.api.getNotices(); });
   for (const n of await window.api.getNotices()) if (n.level !== 'ok') showNotice(n);
   window.api.onDisplaysChanged(() => refreshDisplayChoices());
 }
