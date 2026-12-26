@@ -1538,6 +1538,14 @@ async function runSafetyTest() {
     const settled = async () => { const a = await onScreen(); await wait(300); return !!a && a === await onScreen(); };
     r.slideReachedScreen = await until(settled, 15000);
     const before = await onScreen();
+    r.textFullyVisible = await until(() => js(outputWin, `getComputedStyle(document.getElementById('text-layer')).opacity === '1'`), 5000);
+    // The live picture keeps its shape in the smallest window allowed.
+    const size = controlWin.getSize();
+    controlWin.setSize(1080, 640);
+    await wait(400);
+    r.previewKeepsShape = await js(controlWin, `(() => { const b = document.getElementById('preview-frame').getBoundingClientRect(); return Math.abs(b.width / b.height - 16 / 9) < 0.05; })()`);
+    fs.writeFileSync(path.join(outDir, 'safety-small-window.png'), (await controlWin.webContents.capturePage()).toPNG());
+    controlWin.setSize(...size);
 
     // Operator window crashes: the audience must not notice.
     controlWin.webContents.forcefullyCrashRenderer();

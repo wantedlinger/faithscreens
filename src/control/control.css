@@ -337,6 +337,7 @@ input[type="checkbox"] { width: auto; accent-color: var(--accent); }
 #preview-frame {
   position: relative;
   aspect-ratio: 16/9;
+  flex-shrink: 0; /* never squash the live picture in a short window */
   background: #000;
   border-radius: var(--radius);
   overflow: hidden;
