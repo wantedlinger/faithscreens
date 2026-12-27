@@ -5,6 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
+const pdf = require('./test-pdf');
 
 const root = path.join(__dirname, '..');
 const out = path.resolve(process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'faithscreens-app-test-')));
@@ -14,6 +15,9 @@ if (!packaged && !fs.existsSync(path.join(root, 'node_modules/electron/dist'))) 
   process.exit(1);
 }
 const bin = packaged || require('electron');
+fs.mkdirSync(out, { recursive: true });
+const testPdf = path.join(out, 'Test slides.pdf');
+fs.writeFileSync(testPdf, pdf());
 
 function run(name, test) {
   const dir = path.join(out, name), tmp = path.join(out, 'tmp-' + name);
@@ -24,7 +28,7 @@ function run(name, test) {
   return new Promise((resolve) => {
     const child = spawn(bin, packaged ? [] : ['.'], {
       cwd: root, stdio: ['ignore', log, log],
-      env: { ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp, WT_TEST: test, WT_SCREENSHOT: dir }
+      env: { ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp, WT_TEST: test, WT_SCREENSHOT: dir, WT_TEST_PDF: testPdf }
     });
     const timer = setTimeout(() => { console.log(name + ' did not finish in 90 seconds'); child.kill(); }, 90000);
     child.on('error', (e) => { clearTimeout(timer); console.log(name + ' did not start: ' + e.message); resolve(); });
@@ -50,6 +54,8 @@ Promise.all([run('suite', ''), run('safety', 'safety')]).then(() => {
   ok('remote next + timer', !!(r.next && r.next.code === 200 && r.timer.code === 200 && /Verse/.test(r.status.body)), r);
   const d = read('suite/display-rematch-test.json');
   ok('display is found again under a new id', !!d.rematched && d.resolvedId === d.expectedId, d);
+  const p = read('suite/slides-refresh-test.json');
+  ok('PDF slides import and refresh', p.pagesBefore === 1 && p.pagesAfter === 1 && p.newFolder === true && p.firstPageLoads === true, p);
   const e = path.join(out, 'suite', 'screenshot-error.txt');
   ok('suite had no errors', !fs.existsSync(e), fs.existsSync(e) && fs.readFileSync(e, 'utf8'));
   console.log('Screenshots and results: ' + out);

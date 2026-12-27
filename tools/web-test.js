@@ -5,6 +5,7 @@ const fs = require('fs'), os = require('os'), path = require('path'), http = req
 const { createStore } = require('../src/main/storage');
 const { exportService, importService } = require('../src/main/service-file');
 const format = require('../src/shared/service-format');
+const pdf = require('./test-pdf');
 
 const web = path.join(__dirname, '..', 'dist', 'web');
 const out = path.resolve(process.env.WEB_TEST_OUT || fs.mkdtempSync(path.join(os.tmpdir(), 'faithscreens-web-')));
@@ -16,15 +17,6 @@ let n = 0, bad = 0;
 const newId = (p) => p + '-t' + (++n);
 const ok = (name, pass, got) => { console.log((pass ? 'ok   ' : 'FAIL ') + name + (pass ? '' : ': ' + JSON.stringify(got))); if (!pass) bad++; };
 const timer = setTimeout(() => { console.log('FAIL did not finish in 60 seconds'); app.exit(1); }, 60000);
-
-// A one-page PDF made by hand, so no binary file sits in the repository.
-function pdf() {
-  const objs = ['<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Kids[3 0 R]/Count 1>>', '<</Type/Page/Parent 2 0 R/MediaBox[0 0 320 180]/Contents 4 0 R>>', '<</Length 27>>stream\n1 0 0 rg 0 0 320 180 re f  \nendstream'];
-  let s = '%PDF-1.4\n'; const at = [];
-  objs.forEach((o, i) => { at.push(s.length); s += (i + 1) + ' 0 obj' + o + 'endobj\n'; });
-  const x = s.length;
-  return s + 'xref\n0 5\n0000000000 65535 f \n' + at.map(a => String(a).padStart(10, '0') + ' 00000 n \n').join('') + 'trailer<</Size 5/Root 1 0 R>>\nstartxref\n' + x + '\n%%EOF';
-}
 
 app.whenReady().then(async () => {
   const asked = [];
