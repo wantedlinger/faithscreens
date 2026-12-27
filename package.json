@@ -24,7 +24,7 @@
     "fflate": "^0.8.4"
   },
   "dependencies": {
-    "pdfjs-dist": "^3.11.174",
+    "pdfjs-dist": "^4.2.67",
     "yauzl": "^3.4.0",
     "yazl": "^3.3.1"
   },
