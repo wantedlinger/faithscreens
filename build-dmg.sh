@@ -21,6 +21,7 @@ npx electron-packager . "$APP_NAME" --platform=darwin --arch=universal --out=dis
   --ignore='^/\.git' \
   --ignore='^/assets/ESV Bible\.pdf' \
   --ignore='\.map$' \
+  --ignore='^/node_modules/@napi-rs' \
   --ignore='^/node_modules/pdfjs-dist/(legacy|web|types|image_decoders|lib)' \
   --ignore='^/node_modules/pdfjs-dist/build/pdf\.(min|sandbox)' \
   --ignore='^/node_modules/pdfjs-dist/build/pdf\.worker\.(min|entry)'

@@ -6,7 +6,7 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "package": "electron-packager . \"FaithScreens\" --platform=darwin --arch=arm64 --out=dist --overwrite --icon=assets/icon.icns --ignore='^/dist' --ignore='^/build-dmg\\.sh' --ignore='\\.map$' --ignore='^/node_modules/pdfjs-dist/(legacy|web|types|image_decoders|lib)' --ignore='^/tools' --ignore='^/test' --ignore='^/web' --ignore='^/\\.git' --ignore='^/assets/ESV Bible\\.pdf'",
+    "package": "electron-packager . \"FaithScreens\" --platform=darwin --arch=arm64 --out=dist --overwrite --icon=assets/icon.icns --ignore='^/dist' --ignore='^/build-dmg\\.sh' --ignore='\\.map$' --ignore='^/node_modules/@napi-rs' --ignore='^/node_modules/pdfjs-dist/(legacy|web|types|image_decoders|lib)' --ignore='^/tools' --ignore='^/test' --ignore='^/web' --ignore='^/\\.git' --ignore='^/assets/ESV Bible\\.pdf'",
     "dmg": "./build-dmg.sh",
     "check": "node tools/check.js",
     "test": "node tools/check.js && node --test test/*.test.js",
@@ -24,7 +24,7 @@
     "fflate": "^0.8.4"
   },
   "dependencies": {
-    "pdfjs-dist": "^3.11.174",
+    "pdfjs-dist": "^4.10.38",
     "yauzl": "^3.4.0",
     "yazl": "^3.3.1"
   },
@@ -54,6 +54,7 @@
       "!assets/ESV Bible.pdf",
       "!assets/icon.icns",
       "!**/*.map",
+      "!node_modules/@napi-rs/**",
       "!node_modules/pdfjs-dist/{legacy,web,types,image_decoders,lib}/**",
       "!node_modules/pdfjs-dist/build/pdf.{min,sandbox}*",
       "!node_modules/pdfjs-dist/build/pdf.worker.{min,entry}*"
